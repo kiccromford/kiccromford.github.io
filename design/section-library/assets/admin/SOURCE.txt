@@ -1,7 +1,0 @@
-Sveltia CMS 5.4.1, copied unchanged from the npm package @sveltia/cms@5.4.1
-Tarball: https://registry.npmjs.org/@sveltia/cms/-/cms-5.4.1.tgz
-Tarball integrity: sha512-A1WjCXeu46NZ50qs82ZmA1RWgxMJ7d8vLJTRNfuRRgZ1hYvQu64YbKL6FHRbrsUep7K/9W+Bu6BgU4RV07KhaA==
-Source repository: https://github.com/sveltia/sveltia-cms (tag v5.4.1, commit 53dfad1cab09)
-Licence: MIT (see LICENSE.txt). Intake: secure-build/intake/reports/sveltia-cms-53dfad1.md
-Files copied: dist/sveltia-cms.js and dist/chunks/ (source maps left out).
-Do not edit these files. To update, run the intake check on the new version first.

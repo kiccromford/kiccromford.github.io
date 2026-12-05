@@ -1,6 +1,7 @@
 # Build dependency for tools/build.py. Pinned by fingerprint (AC09).
-# Pillow 12.3.0, released 1 July 2026, checked against PyPI on 4 December 2026.
+# Pillow 13.0.0, released 16 October 2026, checked against PyPI on 5 December 2026.
+# Updated from 12.3.0, which has published critical vulnerabilities (fixed in 13.0.0).
 # Install with: python3 -m pip install --only-binary :all: --require-hashes -r requirements-build.txt
 # The hash is for the Linux x86_64 wheel for Python 3.12 that GitHub Actions uses.
-pillow==12.3.0 \
-    --hash=sha256:78cb2c6865a35ab8ff8b75fd122f6033b92a62c82801110e48ddd6c936a45d91
+pillow==13.0.0 \
+    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca

@@ -18,4 +18,4 @@ fail_on_dependency_severity = "high"
 [design]
 # Folder that holds the website, checked by the Design check job (secure-build/scripts/design_check.py).
 # "." is the project root. For a site with a build step, point this at the built folder (for example "dist").
-site = "design/section-library"
+site = "design/site-preview"

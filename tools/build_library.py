@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build  # noqa: E402
 
 OUT = build.ROOT / "design" / "section-library"
+PREVIEW = build.ROOT / "design" / "site-preview"   # the real home page, for the Design check in CI
 
 # name, what it is for, when to use it
 SECTIONS = [
@@ -62,7 +63,8 @@ def main() -> int:
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "images").mkdir(parents=True)
-    shutil.copytree(build.ASSETS, OUT / "assets")
+    # The site editor's files are left out: these copies are only for looking at.
+    shutil.copytree(build.ASSETS, OUT / "assets", ignore=shutil.ignore_patterns("admin"))
 
     photos = {}
     for name, width, aspect in build.PHOTO_SLOTS:
@@ -129,6 +131,16 @@ def main() -> int:
     out.append(build.footer())
     (OUT / "index.html").write_text("\n".join(out), encoding="utf-8")
     print(f"section library written to {OUT.relative_to(build.ROOT)}/index.html")
+
+    # A built copy of the real site for the Design check (secure-build/config.toml
+    # [design] site). Built without the verse key, and without the site editor.
+    if PREVIEW.exists():
+        shutil.rmtree(PREVIEW)
+    build.main(["--out", str(PREVIEW)])
+    for extra in (PREVIEW / "admin", PREVIEW / "assets" / "admin"):
+        if extra.exists():
+            shutil.rmtree(extra)
+    print(f"site preview written to {PREVIEW.relative_to(build.ROOT)}/index.html")
     return 0
 
 
