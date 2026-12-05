@@ -177,14 +177,36 @@ class DailyVerses(unittest.TestCase):
 
 class PastorWord(unittest.TestCase):
     def test_message_is_escaped(self):
-        out = build.section_pastor_word(None, {"message": "<script>x</script>", "signed": "<b>me</b>"})
+        out = build.section_pastor_word(None, {"signed": "<b>me</b>"}, "<script>x</script>")
         self.assertNotIn("<script", out)
         self.assertIn("&lt;b&gt;me&lt;/b&gt;", out)
+        self.assertIn("Thank you for worshipping with us.", out)
 
     def test_no_message_means_no_quote(self):
         out = build.section_pastor_word(None, {})
         self.assertNotIn("pastor-quote", out)
         self.assertIn("Pastor Bimbo Odunsi", out)
+
+    def test_monthly_word_needs_approval(self):
+        theme = build.Theme("2026-12", {"word from the pastor": "Monthly word", "pastor approved": "no"})
+        self.assertEqual(build.pastor_message(theme, {"message": "Standing word"}), "Standing word")
+        theme.fields["pastor approved"] = "yes"
+        self.assertEqual(build.pastor_message(theme, {"message": "Standing word"}), "Monthly word")
+
+
+class Footer(unittest.TestCase):
+    def test_social_links_are_checked(self):
+        build.SITE.update({"instagram": build.safe_url("https://www.instagram.com/kiccromford/", build.INSTAGRAM_HOSTS),
+                           "facebook": build.safe_url("https://evil.example/kicc", build.FACEBOOK_HOSTS)})
+        out = build.footer()
+        self.assertIn("instagram.com/kiccromford", out)
+        self.assertNotIn("evil.example", out)
+        self.assertIn("KICC Romford</p>", out)
+        build.SITE.update({"instagram": None, "facebook": None})
+
+    def test_bible_notice_is_escaped(self):
+        out = build.footer("<script>x</script>")
+        self.assertNotIn("<script", out)
 
 
 class WholeBuild(unittest.TestCase):

@@ -12,10 +12,10 @@ Nobody needs to touch code to keep it up to date. Everything that changes lives 
 
 | Item | What it is | Who changes it |
 | --- | --- | --- |
-| `content/settings.txt` | Headline, form link, YouTube link, Bible version | Tech team |
+| `content/settings.txt` | Headline, form link, YouTube, Instagram and Facebook links, Bible version | Tech team |
 | `content/themes/` | Monthly theme pictures and their text | Admin or tech team |
 | `content/pathways/` | The "I want to know Jesus", "find community" and "serve" pages | Pastors with tech team |
-| `content/photos/` | The main photos (church, visit, pastor, verse) | Tech team |
+| `content/photos/` | The main photos (church, visit, pastor, verse) and the header logo (`logo.png`) | Tech team |
 | `content/pastor.txt` | The pastor's word corner message | Pastor with tech team |
 | `assets/` | Styles and fonts | Only with a DESIGN.md change |
 | `tools/build.py` | Turns the content into the website | Developers only |
@@ -60,7 +60,7 @@ Open `content/pathways/know-jesus.txt` (or `find-community.txt`, `serve.txt`), f
 
 ### Update the pastor's word
 
-Open `content/pastor.txt`, click the pencil, type the pastor's message after `Message:` (leave an empty line between paragraphs) and commit. Use only words the pastor has written or approved.
+Each month's theme text file has a `Word from the pastor:` line for a word linked to that month's theme. It only shows once `Pastor approved:` is changed to `yes`, so a draft never goes live by mistake. When there is no approved monthly word, the standing message in `content/pastor.txt` shows instead. The site adds "Thank you for worshipping with us." at the end by itself. Use only words the pastor has written or approved.
 
 ### Daily verses that match the theme
 

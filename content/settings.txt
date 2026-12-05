@@ -11,5 +11,9 @@ Form link: https://forms.cloud.microsoft/e/qsMygTFXhp
 # The church YouTube live stream link (starts with https://www.youtube.com/).
 YouTube link: https://www.youtube.com/@KICCRomford/live
 
+# The church's Instagram and Facebook pages, shown in the footer.
+Instagram link: https://www.instagram.com/kiccromford/
+Facebook link: https://www.facebook.com/kicc.romford/
+
 # YouVersion Bible version number for the verse of the day. 113 is the NIV (UK spelling). 111 is the NIV.
 Bible version: 113

@@ -18,3 +18,10 @@ Image description:
 #   2: Mark 9:23
 #   3: Philippians 4:13
 Daily verses:
+
+# Word from the pastor (optional): this month's word for the Pastor's word
+# corner, ideally linked to the theme. It only shows on the website once
+# "Pastor approved" says yes. The site adds "Thank you for worshipping with us."
+# at the end by itself.
+Word from the pastor:
+Pastor approved: no

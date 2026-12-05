@@ -85,7 +85,8 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
 .top { background: var(--white); }
 .top .wrap { max-width: none; padding: 0 max(var(--gutter), var(--panel-edge)); }
 .top-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: var(--header); }
-.wordmark { font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: -0.02em; color: var(--deep-navy); text-decoration: none; }
+.wordmark { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: -0.02em; color: var(--deep-navy); text-decoration: none; }
+.logo { height: 36px; width: auto; }
 .wordmark:hover { text-decoration: none; }
 
 /* ---------- Hero ---------- */
@@ -171,19 +172,19 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
 .verse-placeholder { aspect-ratio: 16 / 9; border-radius: var(--radius); background: var(--navy); color: var(--gold); display: grid; place-items: center; }
 .verse-theme { color: var(--deep-navy); font-weight: 600; margin-bottom: 16px; }
 .verse-heading { margin-bottom: 12px; }
-.copyright { color: var(--slate); font-size: 14px; line-height: 1.5; max-width: 60ch; margin: 0 0 16px; }
 
 /* ---------- Pastor's word ---------- */
 .pastor-grid { display: grid; gap: 32px; align-items: center; }
-.pastor-photo { max-width: 320px; }
-.pastor-photo .round-img { aspect-ratio: 4 / 5; }
+.pastor-photo { max-width: 260px; }
+.pastor-img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; box-shadow: 0 0 0 6px var(--white), 0 0 0 8px var(--gold); }
 .pastor-grid p { color: var(--slate); }
 .pastor-grid .eyebrow { color: var(--antique-gold); }
-.pastor-quote { position: relative; margin: 0 0 20px; padding-top: 40px; font-size: 20px; line-height: 1.6; color: var(--ink); max-width: 56ch; }
+.pastor-quote { position: relative; margin: 0 0 20px; padding-top: 40px; font-size: 18px; line-height: 1.65; color: var(--ink); max-width: 56ch; }
 .pastor-quote::before { content: "\201C"; position: absolute; top: -8px; left: -4px; font-family: var(--display); font-weight: 800; font-size: 80px; line-height: 1; color: var(--gold); }
 .pastor-quote p { color: var(--ink); }
-.pastor-sign { font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--deep-navy) !important; margin-bottom: 2px; }
-.pastor-role { font-size: 14px; }
+.pastor-sign { font-family: var(--display); font-weight: 800; font-size: 18px; color: var(--deep-navy) !important; margin-bottom: 2px; }
+.pastor-role { font-size: 14px; margin-bottom: 24px; }
+.pastor-led { font-size: 14px; padding-top: 16px; border-top: 1px solid var(--rule); max-width: 56ch; }
 
 /* ---------- Connect card ---------- */
 .connect-wrap { position: relative; z-index: 1; padding: var(--section) 0 0; margin-bottom: -96px; }
@@ -201,6 +202,9 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
 .foot-name { font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--ivory); }
 .foot a { color: var(--ivory); }
 .copy { border-top: 1px solid var(--navy-raised); margin-top: 24px; padding-top: 20px; font-size: 14px; }
+.socials { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 12px; }
+.social { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.bible-notice { font-size: 14px; line-height: 1.5; color: var(--mist); max-width: 90ch; }
 
 /* ---------- Page header (pathway pages) ---------- */
 .page-hero-wrap { padding: 0 var(--frame); }
@@ -242,7 +246,8 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
   .theme-band.no-img .theme-text { padding: 64px; max-width: 860px; }
   .verse-grid { grid-template-columns: 1fr 1fr; gap: 64px; }
   .pastor-grid { grid-template-columns: 0.8fr 1.2fr; gap: 72px; }
-  .pastor-photo { max-width: 400px; }
+  .pastor-photo { max-width: 340px; justify-self: center; }
+  .logo { height: 40px; }
   .connect { padding: 56px 64px; }
   .page-hero { padding: 64px 0; }
   .page-hero h1 { font-size: 64px; }

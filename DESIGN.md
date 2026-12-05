@@ -15,16 +15,16 @@ Version 7 · 4 December 2026 · Direction: navy and gold, rounded and photo led 
 - Never: pressure to give, unexplained church words, invented quotes, numbers or events, exclamation marks. Times are written "11am to 1.30pm".
 
 ## Screen plan
-1. Header (Task): wordmark left, "Plan your visit" pill right.
+1. Header (Task): KICC emblem and wordmark left, "Plan your visit" pill right. The emblem is content/photos/logo.png (transparent PNG); the current one was cut from the December theme graphic until the official file arrives.
 2. Opening (Persuade): a rounded, inset worship photo under a navy overlay, centred headline, lead, Sunday time, two pill buttons.
 3. Where would you like to start? (Task): the card panel. Tall white cards on a stone panel, each with an icon in a navy circle, title, short line and "Find out more". Only shown once at least one pathway is published, because a single card would repeat the "Plan your visit" button.
 4. Join us on Sunday (Read): three columns with icons: in person, online, children.
 5. This month's theme (Read): the theme panel, a wide navy panel. The graphic (16:9, shown whole, never cropped) fills the left 58% edge to edge; title and passage on the right. Hidden when there is no theme.
-6. Verse of the day (Read): picture (verse.jpg, 16:9; a navy tile with a gold book icon until then) beside the verse, on white. The verse comes from the theme's daily list when there is one, otherwise YouVersion's verse of the day; without the key, a Bible App button.
+6. Verse of the day (Read): picture (verse.jpg, 16:9; a navy tile with a gold book icon until then) beside the verse and its reference only, on white. The Bible version's copyright notice sits at the foot of the page, as the licence asks. The verse comes from the theme's daily list when there is one, otherwise YouVersion's verse of the day; without the key, a Bible App button.
 7. Plan your visit (Task): the info panel, the same size and shape as the theme section but mirrored: facts in two short columns on white, the stage photo (16:9) on the right.
-8. Pastor's word corner (Read): photo beside a short message in the pastor's own words from content/pastor.txt, with his name. Without a message, a plain introduction.
+8. Pastor's word corner (Read): the pastor's photo in a circle with a gold ring, beside a short message in his own words. The month's theme file carries a "Word from the pastor" that shows once marked approved; otherwise content/pastor.txt. The message always ends "Thank you for worshipping with us.", then his name, then a small line on who leads the church.
 9. Tell us you visited (Persuade): a rounded navy card that sits over the top edge of the footer, with "Fill in the welcome form" linking to the Microsoft Form.
-10. Footer.
+10. Footer: address, Sunday time, email, KICC link, Instagram and Facebook links, "© year KICC Romford", and the Bible copyright notice when a verse is shown. No phone number.
 Pathway pages: navy rounded band with title and intro, body text, next step card.
 
 ## Why this direction

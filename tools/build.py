@@ -49,10 +49,7 @@ CHURCH = {
     "name": "KICC Romford",
     "time": "Every Sunday, 11am to 1.30pm",
     "address": "1A Carlisle Road, off Victoria Road, Romford RM1 2QP",
-    "phone": "020 8525 0000",
-    "phone_link": "tel:+442085250000",
     "email": "kicc_romford@kicc.org.uk",
-    "social": "@kiccromford",
     "maps": "https://www.google.com/maps/search/?api=1&query=1A+Carlisle+Road+Romford+RM1+2QP",
     "privacy": "https://www.kicc.org.uk/privacy-policy/",
     "kicc": "https://www.kicc.org.uk/",
@@ -66,15 +63,22 @@ DEFAULTS = {
     "bible version": "113",
 }
 
-SETTINGS_KEYS = ["headline", "lead", "form link", "youtube link", "bible version"]
+SETTINGS_KEYS = ["headline", "lead", "form link", "youtube link", "instagram link", "facebook link",
+                 "bible version"]
 THEME_KEYS = ["published", "title", "passage", "reference", "translation",
-              "encouragement", "image description", "daily verses"]
+              "encouragement", "image description", "daily verses",
+              "word from the pastor", "pastor approved"]
 PASTOR_KEYS = ["title", "message", "signed"]
 PATHWAY_KEYS = ["published", "order", "icon", "title", "line", "intro", "body",
                 "next step", "button label", "button link", "image description"]
 
 FORM_HOSTS = {"forms.office.com", "forms.cloud.microsoft"}
 YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "youtu.be", "m.youtube.com"}
+INSTAGRAM_HOSTS = {"www.instagram.com", "instagram.com"}
+FACEBOOK_HOSTS = {"www.facebook.com", "facebook.com", "m.facebook.com"}
+
+# Site wide parts used by the header and footer on every page. Filled in by main().
+SITE: dict = {"logo": None, "instagram": None, "facebook": None}
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 PASSAGE_RE = re.compile(r"^[1-4A-Z]{3}\.\d{1,3}(?:\.\d{1,3}(?:-\d{1,3})?)?$")
@@ -256,8 +260,24 @@ def month_label(month: str) -> str:
 # ---------------------------------------------------------------- photos and pastor's word
 
 # name, largest width, shape (width / height)
-PHOTO_SLOTS = (("church", 2000, 16 / 9), ("visit", 1200, 16 / 9), ("pastor", 800, 4 / 5),
-               ("verse", 1200, 1))
+PHOTO_SLOTS = (("church", 2000, 16 / 9), ("visit", 1200, 16 / 9), ("pastor", 800, 1),
+               ("verse", 1600, 16 / 9))
+LOGO_MAX_HEIGHT = 160
+
+
+def process_logo(src: Path, out_dir: Path) -> tuple[str, int, int]:
+    """Re-encode the logo as PNG, keeping transparency and dropping hidden data."""
+    if src.stat().st_size > MAX_UPLOAD_BYTES:
+        raise ValueError(f"{src.name} is over 15 MB")
+    with Image.open(src) as im:
+        im = im.convert("RGBA")
+        if im.height > LOGO_MAX_HEIGHT:
+            w = round(im.width * LOGO_MAX_HEIGHT / im.height)
+            im = im.resize((w, LOGO_MAX_HEIGHT), Image.LANCZOS)
+        clean = Image.new("RGBA", im.size)
+        clean.paste(im)
+        clean.save(out_dir / "logo.png", "PNG", optimize=True)
+        return "logo.png", clean.width, clean.height
 
 
 def load_pastor_word(content: Path) -> dict:
@@ -448,6 +468,10 @@ ICONS = {
     "building": '<path d="M4 20V9l8-5 8 5v11"/><path d="M10 20v-5h4v5M3 20h18"/>',
     "screen": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M10 8l4 2-4 2z M8 20h8"/>',
     "child": '<circle cx="12" cy="6" r="2.5"/><path d="M8 12l4-2 4 2M12 10v5M9 21l3-6 3 6"/>',
+    "instagram": '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/>'
+                 '<circle cx="17.3" cy="6.7" r="0.8" fill="currentColor" stroke="none"/>',
+    "facebook": '<path d="M14.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5H17.6V4.4c-.3 0-1.2-.1-2.3-.1'
+                '-2.3 0-3.8 1.4-3.8 3.9v2.3H9v3h2.5V21"/>',
 }
 
 
@@ -465,6 +489,9 @@ NEW_TAB_NOTE = '<span class="sr-only"> (opens in a new tab)</span>'
 
 
 def head(title: str, description: str, prefix: str) -> str:
+    logo = SITE.get("logo")
+    logo_img = (f'<img class="logo" src="{prefix}images/{logo[0]}" width="{logo[1]}" height="{logo[2]}" alt="">'
+                if logo else "")
     return f"""<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -481,7 +508,7 @@ def head(title: str, description: str, prefix: str) -> str:
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap top-inner">
-    <a class="wordmark" href="{prefix}index.html">KICC Romford</a>
+    <a class="wordmark" href="{prefix}index.html">{logo_img}<span>KICC Romford</span></a>
     <a class="pill pill-navy pill-sm" href="{prefix}index.html#visit">Plan your visit</a>
   </div>
 </header>
@@ -511,8 +538,17 @@ def connect_card(form_url: str | None) -> str:
 """
 
 
-def footer() -> str:
+def footer(bible_notice: str | None = None) -> str:
+    """Footer on every page. bible_notice is the Bible version's copyright line,
+    shown only on a page that quotes that version (the licence asks for it)."""
     year = dt.datetime.now(LONDON).year
+    social = []
+    if SITE.get("instagram"):
+        social.append(f'<a class="social" href="{e(SITE["instagram"])}"{NEW_TAB}>{icon("instagram", 20)} Instagram{NEW_TAB_NOTE}</a>')
+    if SITE.get("facebook"):
+        social.append(f'<a class="social" href="{e(SITE["facebook"])}"{NEW_TAB}>{icon("facebook", 20)} Facebook{NEW_TAB_NOTE}</a>')
+    social_html = f'<p class="socials">{" ".join(social)}</p>' if social else ""
+    notice = f'<p class="bible-notice">{e(bible_notice)}</p>' if bible_notice else ""
     return f"""<footer class="foot">
   <div class="wrap foot-inner">
     <div>
@@ -521,13 +557,12 @@ def footer() -> str:
       <p>{e(CHURCH["time"])}</p>
     </div>
     <div>
-      <p>Phone <a href="{CHURCH["phone_link"]}">{e(CHURCH["phone"])}</a></p>
       <p>Email <a href="mailto:{CHURCH["email"]}">{e(CHURCH["email"])}</a></p>
-      <p>Social media {e(CHURCH["social"])}</p>
       <p>Part of <a href="{CHURCH["kicc"]}"{NEW_TAB}>Kingsway International Christian Centre{NEW_TAB_NOTE}</a></p>
+      {social_html}
     </div>
   </div>
-  <div class="wrap"><p class="copy">© {year} Kingsway International Christian Centre</p></div>
+  <div class="wrap"><p class="copy">© {year} KICC Romford</p>{notice}</div>
 </footer>
 </body>
 </html>
@@ -703,9 +738,7 @@ def section_verse(verse: dict | None, today: dt.date, theme: Theme | None,
       <p class="eyebrow">Verse of the day, {e(date_text)}</p>
       {theme_line}
       <blockquote class="scripture"><p>{e(verse["text"])}</p></blockquote>
-      <p class="cite">{e(cite)}</p>
-      <p class="copyright">{e(verse["copyright"])}</p>
-      <a class="text-link" href="{CHURCH["bible_app"]}"{NEW_TAB}>Read more in the Bible App {icon("arrow", 18)}{NEW_TAB_NOTE}</a>"""
+      <p class="cite">{e(cite)}</p>"""
     else:
         body = f"""
       <p class="eyebrow">Verse of the day, {e(date_text)}</p>
@@ -722,22 +755,29 @@ def section_verse(verse: dict | None, today: dt.date, theme: Theme | None,
 </section>"""
 
 
-def section_pastor_word(pastor: Picture | None, word: dict, prefix: str = "") -> str:
-    """Pastor's word: a short message from the pastor beside his photo.
-    The words come only from content/pastor.txt; without them a plain introduction shows."""
-    pastor_img = img_tag(pastor, f"{prefix}images/", "Pastor Bimbo Odunsi", "(min-width: 1000px) 400px, 80vw",
-                         "round-img") if pastor else ""
+def pastor_message(theme: Theme | None, word: dict) -> str:
+    """This month's word from the theme file once the pastor has approved it,
+    otherwise the standing message in content/pastor.txt (which may be empty)."""
+    if theme and theme.fields.get("word from the pastor") and is_yes(theme.fields.get("pastor approved")):
+        return theme.fields["word from the pastor"]
+    return word.get("message", "")
+
+
+def section_pastor_word(pastor: Picture | None, word: dict, message: str = "", prefix: str = "") -> str:
+    """Pastor's word corner: the pastor's photo in a circle beside his message.
+    Ends with a thank you, then a short line on who leads the church."""
+    pastor_img = img_tag(pastor, f"{prefix}images/", "Pastor Bimbo Odunsi", "(min-width: 1000px) 340px, 70vw",
+                         "pastor-img") if pastor else ""
     title = word.get("title") or "A word from our pastor"
     signed = word.get("signed") or "Pastor Bimbo Odunsi"
-    if word.get("message"):
+    if message:
         body = f"""
-      <blockquote class="pastor-quote">{paragraphs(word["message"])}</blockquote>
+      <blockquote class="pastor-quote">{paragraphs(message)}<p>Thank you for worshipping with us.</p></blockquote>
       <p class="pastor-sign">{e(signed)}</p>
       <p class="pastor-role">Pastor, KICC Romford</p>"""
     else:
         body = """
-      <p class="section-lead ink">KICC Romford is led by Pastor Bimbo Odunsi. We are part of Kingsway International Christian Centre.</p>
-      <p>We look forward to meeting you on Sunday.</p>"""
+      <p class="section-lead ink">Thank you for worshipping with us.</p>"""
     return f"""
 <section class="section" aria-labelledby="pastor-title">
   <div class="wrap pastor-grid">
@@ -745,6 +785,7 @@ def section_pastor_word(pastor: Picture | None, word: dict, prefix: str = "") ->
     <div>
       <p class="eyebrow">Pastor's word corner</p>
       <h2 id="pastor-title">{e(title)}</h2>{body}
+      <p class="pastor-led">KICC Romford is led by Pastor Bimbo Odunsi and is part of Kingsway International Christian Centre.</p>
     </div>
   </div>
 </section>"""
@@ -771,10 +812,11 @@ def build_home(settings: dict, photos: dict, theme: Theme | None, theme_pic: Pic
     out.append(section_feature(theme, theme_pic))
     out.append(section_verse(verse, today, theme, photos.get("verse")))
     out.append(section_info_panel(photos.get("visit")))
-    out.append(section_pastor_word(photos.get("pastor"), pastor_word or {}))
+    out.append(section_pastor_word(photos.get("pastor"), pastor_word or {},
+                                   pastor_message(theme, pastor_word or {})))
     out.append("</main>")
     out.append(connect_card(form_url))
-    out.append(footer())
+    out.append(footer(verse["copyright"] if verse and verse.get("copyright") else None))
     return "\n".join(out)
 
 
@@ -836,6 +878,14 @@ def build_404() -> str:
 
 # ---------------------------------------------------------------- main
 
+def set_site(settings: dict, content: Path, out: Path) -> None:
+    """Fill SITE with the logo and social links shared by every page."""
+    logo_src = find_image(content / "photos", "logo")
+    SITE["logo"] = process_logo(logo_src, out / "images") if logo_src else None
+    SITE["instagram"] = safe_url(settings.get("instagram link"), INSTAGRAM_HOSTS)
+    SITE["facebook"] = safe_url(settings.get("facebook link"), FACEBOOK_HOSTS)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--today", help="build as if today were YYYY-MM-DD (for testing)")
@@ -854,6 +904,7 @@ def main(argv: list[str] | None = None) -> int:
     (out / ".nojekyll").write_text("")
 
     settings = parse_fields(read_text(content / "settings.txt"), SETTINGS_KEYS)
+    set_site(settings, content, out)
 
     photos: dict[str, Picture | None] = {}
     for name, width, aspect in PHOTO_SLOTS:

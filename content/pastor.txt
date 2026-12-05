@@ -1,8 +1,9 @@
 # Pastor's word corner on the home page.
-# Type the pastor's own words after "Message:". It can run over several
-# lines; leave an empty line between paragraphs. Keep it short: three or four
-# sentences reads best. Until a message is added, the site shows a plain
-# introduction instead.
+# Each month's theme file can carry its own "Word from the pastor". When it
+# does (and "Pastor approved" says yes there), that monthly word is shown.
+# Otherwise the standing message below is shown. Type the pastor's own words
+# after "Message:"; leave an empty line between paragraphs. The site adds
+# "Thank you for worshipping with us." at the end by itself.
 
 Title: A word from our pastor
 Message:
