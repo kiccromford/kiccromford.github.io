@@ -1,0 +1,39 @@
+{
+  "name": "sveltia-cms-auth",
+  "source": "https://github.com/sveltia/sveltia-cms-auth",
+  "ref": "e62e76ae5ca4dd28e751607b331bb47bb1feddfe",
+  "commit": "e62e76ae5ca4dd28e751607b331bb47bb1feddfe",
+  "commit_date": "2026-11-22T20:22:26-05:00",
+  "committer": "Kohei Yoshino",
+  "how": "fork",
+  "client": false,
+  "fetched_on": "2026-12-05",
+  "file_count": 22,
+  "total_bytes": 221092,
+  "licence": {
+    "id": "MIT",
+    "family": "permissive",
+    "rating": "ok",
+    "meaning": "Fine for your own projects and client work. Keep their copyright and licence notice with anything you copy.",
+    "files": [
+      "LICENSE.txt"
+    ],
+    "declared_in_package_json": "MIT",
+    "assets": []
+  },
+  "scanners": {
+    "Secrets": "Not run (gitleaks not installed). Not a pass",
+    "Dependencies": "Not run (osv-scanner not installed). Not a pass",
+    "Code rules": "Not run (semgrep not installed). Not a pass"
+  },
+  "verdict": "REVIEW",
+  "tier": 3,
+  "tier_reason": "the whole repository becomes yours, including anything in it that runs",
+  "counts": {
+    "note": 0,
+    "review": 1,
+    "high": 0,
+    "stop": 0
+  },
+  "report": "/home/claude/scratch/intake/sveltia-cms-auth-e62e76a.md"
+}

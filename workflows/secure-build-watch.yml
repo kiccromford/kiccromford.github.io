@@ -1,0 +1,46 @@
+# Secure build weekly watch for borrowed code.
+# Managed by the Securxpert secure build framework. Rerun the setup script to update it.
+#
+# Once a week, checks the original of everything in secure-build/third-party.toml
+# for a newer version, and opens a GitHub issue when one has been public for longer
+# than the cooling off period. GitHub then notifies you by email and in the GitHub
+# mobile app. It also opens an issue when scheduled reviews fall due, and closes
+# issues that no longer apply.
+#
+# It never changes your code. Nothing is adopted until you review and approve it.
+# Downloads from the originals are read as data only; nothing from them is run.
+
+name: Secure build watch
+
+on:
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: secure-build-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Borrowed code watch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write # to open, update and close the update and review issues that notify you
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for newer versions and due reviews
+        run: python3 secure-build/scripts/thirdparty.py watch --issues-dir "$RUNNER_TEMP/issues"
+
+      - name: Open, update or close issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 secure-build/scripts/thirdparty.py publish-issues "$RUNNER_TEMP/issues"

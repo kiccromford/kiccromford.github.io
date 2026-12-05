@@ -82,6 +82,19 @@ Upload a new picture into `content/photos` with exactly the same name (`church.j
 - [ ] Add this month's theme
 - [ ] Check the site on a phone
 
+## The site editor (for the pastor)
+
+`https://kiccromford.github.io/admin` is a simple editing page. The pastor signs in with his GitHub account and can:
+
+- write the **Sunday word** (up to 420 characters; the newest word dated on or before today shows on the welcome page)
+- add the **theme of the month** (picture, title, passage, reference and optional daily verses)
+
+Each save goes straight into this repository and the site updates in about two minutes. Everything the editor saves is checked by the build: an over long word, a bad month or an unsafe picture name is skipped and the site keeps what it had.
+
+The editor is Sveltia CMS 5.4.1, copied unchanged into `assets/admin` and recorded in `secure-build/third-party.toml`. Its sign in helper runs as a free Cloudflare Worker. Setting it up, and the pastor's own instructions, are in the hosting guide. The editor stays switched off until `Editor sign in helper:` in `content/settings.txt` holds the Worker's address.
+
+Never edit the files in `assets/admin`. To update the editor, run the intake check on the new version first.
+
 ## The section library
 
 Every part of the home page is a named section: **Hero, Card panel, Three columns, Theme panel, Verse of the day, Info panel, Pastor's word, Connect card and footer**. To see them all on one page, open `design/section-library/index.html` in a browser. To plan a new page or change the order, list the section names in the order you want, for example "Hero, Three columns, Info panel, Connect card". All sections share one set of corner, edge and spacing sizes, so any order still looks like one site. Those sizes live at the top of `assets/css/site.css` and are explained in DESIGN.md under "Space and shape".

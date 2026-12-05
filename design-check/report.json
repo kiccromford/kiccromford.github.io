@@ -38,9 +38,11 @@
     ],
     "font families": [
       "Inter",
-      "Montserrat"
+      "Montserrat",
+      "system-ui"
     ],
     "text colours": [
+      "rgb(0, 0, 0)",
       "rgb(122, 90, 0)",
       "rgb(15, 29, 58)",
       "rgb(19, 40, 90)",
@@ -54,7 +56,8 @@
   },
   "pages": [
     "index.html",
-    "404.html"
+    "404.html",
+    "admin/index.html"
   ],
   "widths": [
     390,

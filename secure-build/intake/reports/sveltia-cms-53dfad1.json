@@ -1,0 +1,39 @@
+{
+  "name": "sveltia-cms",
+  "source": "https://github.com/sveltia/sveltia-cms",
+  "ref": "v5.4.1",
+  "commit": "53dfad1cab09db6cd20b2b476b7fc879613fb72f",
+  "commit_date": "2026-12-04T13:30:25-05:00",
+  "committer": "Kohei Yoshino",
+  "how": "package",
+  "client": false,
+  "fetched_on": "2026-12-05",
+  "file_count": 2555,
+  "total_bytes": 30087048,
+  "licence": {
+    "id": "MIT",
+    "family": "permissive",
+    "rating": "ok",
+    "meaning": "Fine for your own projects and client work. Keep their copyright and licence notice with anything you copy.",
+    "files": [
+      "LICENSE.txt"
+    ],
+    "declared_in_package_json": "MIT",
+    "assets": []
+  },
+  "scanners": {
+    "Secrets": "Not run (gitleaks not installed). Not a pass",
+    "Dependencies": "Not run (osv-scanner not installed). Not a pass",
+    "Code rules": "Not run (semgrep not installed). Not a pass"
+  },
+  "verdict": "CHECK CAREFULLY",
+  "tier": 3,
+  "tier_reason": "it runs code when installed",
+  "counts": {
+    "note": 0,
+    "review": 141,
+    "high": 4,
+    "stop": 0
+  },
+  "report": "/home/claude/scratch/intake/sveltia-cms-53dfad1.md"
+}

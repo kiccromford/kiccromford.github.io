@@ -1,0 +1,246 @@
+# Secure build automated checks.
+# Managed by the Securxpert secure build framework. Rerun the setup script to update it.
+#
+# Runs on every push and pull request, and weekly, because new vulnerabilities
+# are published against code that has not changed.
+#
+# Supply chain rules applied here:
+#   - every action is pinned to a full commit hash, not a tag
+#   - every downloaded tool is checked against a SHA-256 checksum before it runs
+#   - releases are only adopted after a 14 day cooling off period
+#   - no job can read any secret, and the GitHub token is read only
+# The five job names below are the ones to mark as required in branch protection.
+# The sixth, Design check, only runs where the project has web pages. Make it required
+# once a site passes it (framework/docs/repo-hardening.md).
+
+name: Secure build checks
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: secure-build-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  OSV_SCANNER_VERSION: "2.7.1"
+  OSV_SCANNER_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+  SYFT_VERSION: "1.57.1"
+  SYFT_SHA256: "bf52519eb57f675d47c07d43213cb6dff6449f3d6d1147ff6701ed91f44eef0c"
+  SEMGREP_VERSION: "1.185.0"
+
+jobs:
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (checksum verified)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+
+      - name: Scan the code and its full history for secrets
+        run: |
+          set +e
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner \
+            --report-format json --report-path "$RUNNER_TEMP/gitleaks.json" --exit-code 0 .
+          echo "SCANNER_EXIT=$?" >> "$GITHUB_ENV"
+
+      - name: Summarise in plain language
+        run: python3 secure-build/scripts/report.py gitleaks "$RUNNER_TEMP/gitleaks.json" --scanner-exit "$SCANNER_EXIT"
+
+  dependencies:
+    name: Dependency scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner (checksum verified)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+
+      - name: Check dependencies against published vulnerabilities
+        run: |
+          set +e
+          "$RUNNER_TEMP/osv-scanner" scan source -r --format json --output-file "$RUNNER_TEMP/osv.json" .
+          echo "SCANNER_EXIT=$?" >> "$GITHUB_ENV"
+
+      - name: Summarise in plain language
+        run: python3 secure-build/scripts/report.py osv "$RUNNER_TEMP/osv.json" --scanner-exit "$SCANNER_EXIT"
+
+      - name: Keep the raw results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-scan
+          path: ${{ runner.temp }}/osv.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  code:
+    name: Code scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep (pinned version)
+        run: python -m pip install --disable-pip-version-check --quiet "semgrep==${SEMGREP_VERSION}"
+
+      - name: Read project settings
+        run: echo "USE_REGISTRY=$(python secure-build/scripts/report.py config checks.semgrep_registry_rules --default false)" >> "$GITHUB_ENV"
+
+      - name: Scan the code for risky patterns
+        run: |
+          set +e
+          CONFIGS=(--config .semgrep/)
+          if [ "$USE_REGISTRY" = "true" ]; then
+            echo "Using the framework's own rules plus Semgrep maintained rules (licence: internal use only)."
+            CONFIGS+=(--config p/default)
+          else
+            echo "Using the framework's own rules only."
+          fi
+          semgrep scan "${CONFIGS[@]}" --metrics=off --json --output "$RUNNER_TEMP/semgrep.json" \
+            --exclude "secure-build/examples"
+          echo "SCANNER_EXIT=$?" >> "$GITHUB_ENV"
+
+      - name: Summarise in plain language
+        run: python secure-build/scripts/report.py semgrep "$RUNNER_TEMP/semgrep.json" --scanner-exit "$SCANNER_EXIT"
+
+      - name: Keep the raw results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: code-scan
+          path: ${{ runner.temp }}/semgrep.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  borrowed:
+    name: Borrowed code check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check borrowed code matches what was approved
+        run: python3 secure-build/scripts/thirdparty.py verify
+
+  sbom:
+    name: SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      SYFT_CHECK_FOR_APP_UPDATE: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Syft (checksum verified)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/syft.tgz" \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  $RUNNER_TEMP/syft.tgz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/syft.tgz" -C "$RUNNER_TEMP" syft
+
+      - name: Build the software bill of materials
+        run: |
+          "$RUNNER_TEMP/syft" scan dir:. -o "spdx-json=$RUNNER_TEMP/sbom.spdx.json"
+          echo "## SBOM: produced" >> "$GITHUB_STEP_SUMMARY"
+          echo "A list of every component in this build, kept for 90 days as the 'sbom' artifact. (AC09)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom.spdx.json
+          retention-days: 90
+
+  design:
+    name: Design check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Find the website
+        id: site
+        run: |
+          SITE="$(python3 secure-build/scripts/report.py config design.site --default .)"
+          echo "site=$SITE" >> "$GITHUB_OUTPUT"
+          if python3 -c "import sys; sys.path.insert(0, 'secure-build/scripts'); import design_check, pathlib; sys.exit(0 if design_check.find_pages(pathlib.Path(sys.argv[1]).resolve()) else 1)" "$SITE"; then
+            echo "pages=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "pages=no" >> "$GITHUB_OUTPUT"
+            echo "## Design check: nothing to check" >> "$GITHUB_STEP_SUMMARY"
+            echo "No web pages found in '$SITE'. If this project has a website, set [design] site in secure-build/config.toml." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install the approved Playwright (pinned, fingerprints checked, no source builds)
+        if: steps.site.outputs.pages == 'yes'
+        run: |
+          python -m pip install --disable-pip-version-check --quiet --only-binary :all: --require-hashes -r secure-build/requirements-design.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Open every page at four screen sizes and check it
+        if: steps.site.outputs.pages == 'yes'
+        env:
+          SITE: ${{ steps.site.outputs.site }}
+        run: python secure-build/scripts/design_check.py "$SITE" --out "$RUNNER_TEMP/design-check"
+
+      - name: Keep the report and screenshots for review
+        if: always() && steps.site.outputs.pages == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-check
+          path: ${{ runner.temp }}/design-check
+          retention-days: 30

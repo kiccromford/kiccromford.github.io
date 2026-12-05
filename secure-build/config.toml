@@ -1,0 +1,21 @@
+# Secure build project settings. Created by the setup script; edit by hand if needed.
+
+[project]
+name = "KICC Romford welcome site"
+# P1 static site, P2 automation or script, P3 app with logins, P4 app with AI features
+profile = "P3"
+# true for anything built for or deployed into a client's environment
+client = false
+client_name = ""
+
+[checks]
+# Semgrep maintained rules (the public registry). Fine for your own projects.
+# Off by default for client work: see framework/docs/approved-tools-register.md.
+semgrep_registry_rules = true
+# Dependency scan fails at this severity or above: critical, high, medium, low
+fail_on_dependency_severity = "high"
+
+[design]
+# Folder that holds the website, checked by the Design check job (secure-build/scripts/design_check.py).
+# "." is the project root. For a site with a build step, point this at the built folder (for example "dist").
+site = "design/section-library"

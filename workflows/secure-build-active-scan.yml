@@ -1,0 +1,161 @@
+# Secure build active scan of a running site.
+# Managed by the Securxpert secure build framework. Rerun the setup script to update it.
+#
+# This workflow only ever runs when started by hand, and only after the scope
+# check confirms that secure-build/scope.toml authorises this exact target, this
+# kind of scan and today's date. Never point it at anything you do not own or
+# have written permission to test. That is an offence under the Computer Misuse Act 1990.
+#
+# Scans run from GitHub's servers, whose IP addresses change. If a client needs
+# fixed source addresses, run the scan from a fixed host instead.
+#
+# The scan jobs use a GitHub environment called "active-scan". Add yourself as a
+# required reviewer on it so every scan needs a second, deliberate approval.
+
+name: Secure build active scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Exact URL to scan. Must be authorised in secure-build/scope.toml"
+        required: true
+        type: string
+      scan_type:
+        description: "baseline: passive, sends no attacks. full: active, sends attack payloads (test or staging only)"
+        required: true
+        type: choice
+        options: [baseline, full]
+        default: baseline
+      run_nuclei:
+        description: "Also check for known exposures with Nuclei (non intrusive checks only, needs the whole host authorised)"
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: secure-build-active-scan
+  cancel-in-progress: false
+
+env:
+  ZAP_IMAGE: "ghcr.io/zaproxy/zaproxy:2.17.0"
+  NUCLEI_VERSION: "3.11.1"
+  NUCLEI_SHA256: "ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6"
+  NUCLEI_TEMPLATES_COMMIT: "79fb682760ab3d5b0e22afbb44709353cbebf023" # v10.5.1
+
+jobs:
+  scope:
+    name: Scope check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Confirm this scan is authorised
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+          SCAN_TYPE: ${{ inputs.scan_type }}
+        run: python3 secure-build/scripts/check_scope.py --target "$TARGET_URL" --activity "$SCAN_TYPE"
+
+      - name: Confirm the whole host is authorised for Nuclei
+        if: inputs.run_nuclei
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+        run: python3 secure-build/scripts/check_scope.py --target "$TARGET_URL" --activity baseline --whole-host
+
+  zap:
+    name: ZAP scan
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: active-scan
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ZAP baseline scan (passive)
+        if: inputs.scan_type == 'baseline'
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ inputs.target_url }}
+          docker_name: ${{ env.ZAP_IMAGE }}
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-baseline-report
+
+      - name: ZAP full scan (active)
+        if: inputs.scan_type == 'full'
+        uses: zaproxy/action-full-scan@3c58388149901b9a03b7718852c5ba889646c27c # v0.13.0
+        with:
+          target: ${{ inputs.target_url }}
+          docker_name: ${{ env.ZAP_IMAGE }}
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-full-report
+
+      - name: Where to find the results
+        if: always()
+        run: |
+          echo "## ZAP scan finished" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the ZAP report artifact from this run and open report_html.html. Each alert maps to AC04, AC05 or AC06 in most cases." >> "$GITHUB_STEP_SUMMARY"
+
+  nuclei:
+    name: Nuclei exposure check
+    needs: scope
+    if: inputs.run_nuclei
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: active-scan
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nuclei (checksum verified)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/nuclei.zip" \
+            "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_linux_amd64.zip"
+          echo "${NUCLEI_SHA256}  $RUNNER_TEMP/nuclei.zip" | sha256sum --check --strict
+          unzip -q -o "$RUNNER_TEMP/nuclei.zip" nuclei -d "$RUNNER_TEMP"
+
+      - name: Fetch the pinned template set
+        run: |
+          git init -q "$RUNNER_TEMP/templates"
+          git -C "$RUNNER_TEMP/templates" fetch -q --depth 1 https://github.com/projectdiscovery/nuclei-templates "$NUCLEI_TEMPLATES_COMMIT"
+          git -C "$RUNNER_TEMP/templates" checkout -q FETCH_HEAD
+
+      - name: Run non intrusive checks
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+        run: |
+          set +e
+          "$RUNNER_TEMP/nuclei" -u "$TARGET_URL" -t "$RUNNER_TEMP/templates" \
+            -disable-update-check -no-interactsh \
+            -exclude-tags dos,intrusive,fuzz,bruteforce \
+            -severity low,medium,high,critical \
+            -rate-limit 20 -concurrency 5 -silent \
+            -jsonl -o "$RUNNER_TEMP/nuclei.jsonl"
+          echo "SCANNER_EXIT=$?" >> "$GITHUB_ENV"
+
+      - name: Summarise in plain language
+        run: python3 secure-build/scripts/report.py nuclei "$RUNNER_TEMP/nuclei.jsonl" --scanner-exit "$SCANNER_EXIT"
+
+      - name: Keep the raw results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuclei-report
+          path: ${{ runner.temp }}/nuclei.jsonl
+          if-no-files-found: ignore
+          retention-days: 30

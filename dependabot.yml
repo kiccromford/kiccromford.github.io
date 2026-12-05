@@ -1,0 +1,22 @@
+# Dependabot keeps dependencies and the pinned GitHub Actions up to date.
+# The cooldown holds back new releases for 14 days so a compromised release
+# has time to be caught first. Security fixes are not delayed by it.
+# Review every pull request it opens. Never set these to merge automatically.
+# Created by the secure build framework. Edit freely: it will not be overwritten.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+  # The design check's Playwright, pinned with fingerprints. Rerun intake before merging an update.
+  - package-ecosystem: "pip"
+    directory: "/secure-build"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 2

@@ -5,6 +5,7 @@ escaping of content (AC05), link checks, which theme shows, the verse of the
 day failing safely, and that the built site has no scripts.
 """
 import datetime as dt
+import hashlib
 import io
 import json
 import sys
@@ -207,6 +208,96 @@ class Footer(unittest.TestCase):
     def test_bible_notice_is_escaped(self):
         out = build.footer("<script>x</script>")
         self.assertNotIn("<script", out)
+
+
+class SundayWords(unittest.TestCase):
+    def write(self, folder, name, data):
+        (folder / name).write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+
+    def test_latest_word_on_or_before_today(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d)
+            self.write(f, "a.json", {"sunday": "2026-11-29", "word": "Last week"})
+            self.write(f, "b.json", {"sunday": "2026-12-06", "word": "This week"})
+            self.write(f, "c.json", {"sunday": "2026-12-13", "word": "Next week"})
+            words = build.load_sunday_words(f)
+            self.assertEqual(build.pick_sunday_word(words, dt.date(2026, 12, 9)).word, "This week")
+            self.assertIsNone(build.pick_sunday_word(words, dt.date(2026, 11, 1)))
+
+    def test_over_the_limit_or_broken_files_are_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d)
+            self.write(f, "long.json", {"sunday": "2026-12-06", "word": "x" * 421})
+            self.write(f, "ok.json", {"sunday": "2026-11-29", "word": "y" * 420})
+            self.write(f, "nodate.json", {"sunday": "soon", "word": "z"})
+            self.write(f, "broken.json", "{not json")
+            self.write(f, "list.json", "[1, 2]")
+            words = build.load_sunday_words(f)
+            self.assertEqual([w.word for w in words], ["y" * 420])
+
+    def test_word_is_escaped_and_dated(self):
+        out = build.section_pastor_word(None, {}, "<script>x</script>", sunday=dt.date(2026, 12, 6))
+        self.assertNotIn("<script", out)
+        self.assertIn("Sunday 6 December", out)
+
+
+class ThemeFromEditor(unittest.TestCase):
+    def test_editor_entry_is_read_and_checked(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d)
+            (f / "jan.png").write_bytes(b"x")
+            (f / "2027-01.json").write_text(json.dumps({
+                "theme_month": "2027-01", "title": "New Year", "passage": "<b>Hi</b>", "image": "jan.png"}))
+            (f / "bad-month.json").write_text(json.dumps({"theme_month": "next month", "title": "No"}))
+            (f / "escape.json").write_text(json.dumps({
+                "theme_month": "2027-02", "title": "Feb", "image": "../../../etc/passwd"}))
+            themes = {t.month: t for t in build.load_themes(f)}
+            self.assertEqual(themes["2027-01"].fields["title"], "New Year")
+            self.assertEqual(themes["2027-01"].image, f / "jan.png")
+            self.assertNotIn("next month", [t.month for t in themes.values()])
+            self.assertIsNone(themes["2027-02"].image)
+
+    def test_unpublished_entry_is_hidden(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d)
+            (f / "2027-03.json").write_text(json.dumps({"theme_month": "2027-03", "title": "Draft", "published": False}))
+            self.assertEqual(build.load_themes(f), [])
+
+
+class Editor(unittest.TestCase):
+    def test_helper_must_be_a_cloudflare_worker(self):
+        self.assertIsNone(build.editor_helper({"editor sign in helper": "https://evil.example/auth"}))
+        self.assertIsNone(build.editor_helper({"editor sign in helper": "http://x.workers.dev"}))
+        self.assertEqual(build.editor_helper({"editor sign in helper": "https://a.b.workers.dev/"}),
+                         "https://a.b.workers.dev")
+
+    def test_editor_only_loads_when_set_up(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self.assertFalse(build.build_editor({"github repository": "kiccromford/kiccromford.github.io"}, out))
+            self.assertNotIn("<script", (out / "admin" / "index.html").read_text())
+            self.assertFalse((out / "admin" / "config.yml").exists())
+            ready = build.build_editor({"github repository": "kiccromford/kiccromford.github.io",
+                                        "editor sign in helper": "https://a.b.workers.dev"}, out)
+            self.assertTrue(ready)
+            page = (out / "admin" / "index.html").read_text()
+            self.assertIn('src="../assets/admin/sveltia-cms.js"', page)
+            self.assertIn("script-src &#x27;self&#x27;;", page)
+            config = (out / "admin" / "config.yml").read_text()
+            self.assertIn("auth_scope: public_repo", config)
+            self.assertIn("maxlength: 420", config)
+
+    def test_bad_repository_name_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(build.build_editor({"github repository": "a/b\nbackend: evil",
+                                                 "editor sign in helper": "https://a.b.workers.dev"}, Path(d)))
+
+    def test_cms_files_match_their_recorded_fingerprints(self):
+        admin = build.ASSETS / "admin"
+        for line in (admin / "SHA256SUMS.txt").read_text().splitlines():
+            digest, name = line.split(maxsplit=1)
+            data = (admin / name).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
 
 
 class WholeBuild(unittest.TestCase):

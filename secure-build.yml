@@ -1,0 +1,395 @@
+# Securxpert secure build code rules.
+# Written for this framework and owned by Securxpert, so no third party licence
+# restrictions apply. Each rule names the attacker checklist item it supports.
+# ERROR blocks the merge. WARNING needs a person to review.
+rules:
+  # ---------------------------------------------------------------- AC03
+  - id: sb-ac03-js-whole-request-body-saved
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      The whole request body is passed straight to a database create or update.
+      Anyone can add extra fields such as role or isAdmin and the database will
+      save them. Accept a named list of fields instead.
+    metadata:
+      checklist: AC03
+      owasp: "A01:2025, API3:2023"
+    pattern-either:
+      - pattern: $M.create(req.body, ...)
+      - pattern: $M.update(req.body, ...)
+      - pattern: $M.insertMany(req.body, ...)
+      - pattern: $M.build(req.body, ...)
+      - pattern: $M.findByIdAndUpdate($ID, req.body, ...)
+      - pattern: $M.findOneAndUpdate($Q, req.body, ...)
+      - pattern: $M.updateOne($Q, req.body, ...)
+      - pattern: $M.updateMany($Q, req.body, ...)
+      - pattern: '$M.create({..., data: req.body, ...})'
+      - pattern: '$M.update({..., data: req.body, ...})'
+      - pattern: '$M.upsert({..., update: req.body, ...})'
+      - pattern: $M.create({...req.body, ...})
+      - pattern: $M.update({...req.body, ...}, ...)
+      - pattern: Object.assign($OBJ, req.body)
+      - pattern: new $MODEL(req.body)
+
+  - id: sb-ac03-py-whole-request-unpacked
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Request data is unpacked straight into a model or database call. Anyone can
+      add extra fields such as is_admin or role and they will be saved. Accept a
+      named list of fields instead.
+    metadata:
+      checklist: AC03
+      owasp: "A01:2025, API3:2023"
+    pattern-either:
+      - pattern: $F(..., **request.data, ...)
+      - pattern: $F(..., **request.POST, ...)
+      - pattern: $F(..., **request.json, ...)
+      - pattern: $F(..., **request.form, ...)
+      - pattern: $F(..., **request.get_json(...), ...)
+      - pattern: $F(..., **request.POST.dict(), ...)
+      - pattern: |
+          for $K, $V in request.$SRC.items():
+              ...
+              setattr($OBJ, $K, $V)
+
+  - id: sb-ac03-server-only-field-from-request
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A field that should only ever be set by the server (role, admin flag,
+      owner, balance, verified status and similar) is being taken from the
+      request. A user could set it for themselves. Take it from the server's
+      own records instead.
+    metadata:
+      checklist: AC03
+      owasp: "A01:2025, API3:2023"
+    patterns:
+      - pattern-either:
+          - pattern: "$OBJ.$PROP = req.$SRC.$X"
+          - pattern: "{..., $PROP: req.$SRC.$X, ...}"
+      - metavariable-regex:
+          metavariable: $PROP
+          regex: (?i)^(role|roles|is_?admin|admin|is_?staff|is_?superuser|permissions?|tenant_?id|org(anisation|anization)?_?id|owner_?id|user_?id|account_?id|(email_?)?verified|is_?verified|balance|credits?|price|amount|total|plan|tier|subscription)$
+      - metavariable-regex:
+          metavariable: $SRC
+          regex: ^(body|query|params)$
+
+  - id: sb-ac03-py-server-only-field-from-request
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A field that should only ever be set by the server (role, admin flag,
+      owner, balance, verified status and similar) is being taken from the
+      request. A user could set it for themselves.
+    metadata:
+      checklist: AC03
+      owasp: "A01:2025, API3:2023"
+    patterns:
+      - pattern-either:
+          - pattern: $OBJ.$PROP = request.$SRC[...]
+          - pattern: $OBJ.$PROP = request.$SRC.get(...)
+      - metavariable-regex:
+          metavariable: $PROP
+          regex: (?i)^(role|roles|is_admin|admin|is_staff|is_superuser|permissions?|tenant_id|org_id|organisation_id|organization_id|owner_id|user_id|account_id|email_verified|is_verified|verified|balance|credits?|price|amount|total|plan|tier)$
+
+  # ---------------------------------------------------------------- AC02
+  - id: sb-ac02-jwt-verify-without-algorithms
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A signed token is verified without fixing which algorithms are allowed.
+      Pass an algorithms list, for example { algorithms: ['HS256'] }, so an
+      attacker cannot choose a weaker one.
+    metadata:
+      checklist: AC02
+      owasp: "A07:2025"
+    pattern-either:
+      - pattern: jwt.verify($T, $K)
+      - patterns:
+          - pattern: jwt.verify($T, $K, $OPTS, ...)
+          - pattern-not: "jwt.verify($T, $K, {..., algorithms: $A, ...}, ...)"
+          - pattern-not: jwt.verify($T, $K, function(...) {...})
+          - pattern-not: jwt.verify($T, $K, (...) => {...})
+
+  - id: sb-ac02-py-jwt-signature-not-checked
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A signed token is decoded with signature checking switched off. Anyone can
+      forge a token and be whoever they like.
+    metadata:
+      checklist: AC02
+      owasp: "A07:2025"
+    pattern-either:
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: jwt.decode(..., verify=False, ...)
+
+  - id: sb-ac02-cookie-missing-httponly
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A cookie is set without HttpOnly. If it holds a session, script injected
+      into the page could read it and take over the account. Set httpOnly, secure
+      and sameSite.
+    metadata:
+      checklist: AC02
+      owasp: "A07:2025"
+    pattern-either:
+      - pattern: res.cookie($N, $V)
+      - patterns:
+          - pattern: res.cookie($N, $V, $OPTS)
+          - pattern-not: "res.cookie($N, $V, {..., httpOnly: true, ...})"
+
+  # ---------------------------------------------------------------- AC04
+  - id: sb-ac04-js-sql-built-from-strings
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A database query is built by joining text together. If any part comes from
+      a user, they can rewrite the query. Use placeholders and pass values
+      separately.
+    metadata:
+      checklist: AC04
+      owasp: "A05:2025"
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$Q(`...${$X}...`, ...)
+          - pattern: $DB.$Q("..." + $X, ...)
+          - pattern: $DB.$Q($A + "...", ...)
+      - metavariable-regex:
+          metavariable: $Q
+          regex: ^(query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)$
+
+  - id: sb-ac04-py-sql-built-from-strings
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A database query is built by joining or formatting text. If any part comes
+      from a user, they can rewrite the query. Use placeholders and pass values
+      separately.
+    metadata:
+      checklist: AC04
+      owasp: "A05:2025"
+    pattern-either:
+      - pattern: $C.execute(f"...", ...)
+      - pattern: $C.execute("..." % $X, ...)
+      - pattern: $C.execute("..." + $X, ...)
+      - pattern: $C.execute("...".format(...), ...)
+      - pattern: $M.objects.raw(f"...", ...)
+      - pattern: $M.objects.raw("..." % $X, ...)
+
+  - id: sb-ac04-py-shell-command
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A system command is run through the shell. If any part comes from a user,
+      they can run their own commands on the server. Pass a list of arguments
+      without shell=True.
+    metadata:
+      checklist: AC04
+      owasp: "A05:2025"
+    pattern-either:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - patterns:
+          - pattern: os.system($X)
+          - pattern-not: os.system("...")
+      - patterns:
+          - pattern: os.popen($X, ...)
+          - pattern-not: os.popen("...", ...)
+
+  - id: sb-ac04-js-shell-command
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A system command is built from changing values. If any part comes from a
+      user, they can run their own commands on the server. Use execFile or spawn
+      with an argument list.
+    metadata:
+      checklist: AC04
+      owasp: "A05:2025"
+    pattern-either:
+      - pattern: $CP.exec(`...${$X}...`, ...)
+      - pattern: $CP.exec("..." + $X, ...)
+      - pattern: $CP.execSync(`...${$X}...`, ...)
+      - pattern: $CP.execSync("..." + $X, ...)
+
+  - id: sb-ac04-js-eval
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Code is evaluated from a changing value. If it can ever come from a user
+      or from an AI model's output, they can run their own code on the server.
+    metadata:
+      checklist: AC04
+      owasp: "A05:2025"
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(...)
+      - pattern-not: eval("...")
+
+  - id: sb-ac04-py-eval
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Code is evaluated from a changing value. If it can ever come from a user
+      or from an AI model's output, they can run their own code on the server.
+    metadata:
+      checklist: AC04
+      owasp: "A05:2025"
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: exec($X)
+      - pattern-not: eval("...")
+      - pattern-not: exec("...")
+
+  # ---------------------------------------------------------------- AC05
+  - id: sb-ac05-raw-html-inserted
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Content is inserted into the page as raw HTML. If it ever contains user
+      content, it can run script in other users' browsers. Use textContent, or
+      clean it with a maintained sanitiser such as DOMPurify.
+    metadata:
+      checklist: AC05
+      owasp: "A05:2025"
+    pattern-either:
+      - patterns:
+          - pattern: $EL.innerHTML = $X
+          - pattern-not: $EL.innerHTML = "..."
+          - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+      - patterns:
+          - pattern: $EL.outerHTML = $X
+          - pattern-not: $EL.outerHTML = "..."
+      - patterns:
+          - pattern: document.write($X)
+          - pattern-not: document.write("...")
+
+  - id: sb-ac05-react-dangerously-set-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      React is told to insert raw HTML. If it ever contains user content, it can
+      run script in other users' browsers. Clean it with a maintained sanitiser
+      such as DOMPurify first.
+    metadata:
+      checklist: AC05
+      owasp: "A05:2025"
+    patterns:
+      - pattern: "<$TAG dangerouslySetInnerHTML={{__html: $X}} />"
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?!DOMPurify\.sanitize\()
+
+  - id: sb-ac05-django-csrf-exempt
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Cross site request forgery protection is switched off for this view.
+      Another site could make a signed in user's browser submit this request.
+      Only acceptable for endpoints that do not use cookies, such as signed
+      webhooks.
+    metadata:
+      checklist: AC05
+      owasp: "A01:2025"
+    pattern: |
+      @csrf_exempt
+      def $F(...):
+          ...
+
+  # ---------------------------------------------------------------- AC06
+  - id: sb-ac06-js-error-detail-to-user
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Internal error detail is sent back to the user. Stack traces and error
+      objects reveal file paths, versions and sometimes data. Log the detail and
+      send a plain message.
+    metadata:
+      checklist: AC06
+      owasp: "A02:2025, A10:2025"
+    pattern-either:
+      - pattern: $RES.send($E.stack)
+      - pattern: $RES.json($E.stack)
+      - pattern: $RES.status($S).send($E.stack)
+      - pattern: $RES.status($S).json($E.stack)
+      - pattern: "$RES.status($S).json({..., stack: $E.stack, ...})"
+      - pattern: "$RES.json({..., stack: $E.stack, ...})"
+
+  - id: sb-ac06-py-debug-on
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Debug mode is switched on. In production it shows attackers internal
+      detail and, in Flask, can give them a console on the server. Make sure this
+      is only in local development settings.
+    metadata:
+      checklist: AC06
+      owasp: "A02:2025"
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - pattern: DEBUG = True
+
+  # ---------------------------------------------------------------- AC08
+  - id: sb-ac08-hardcoded-signing-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A signing or session secret is written directly in the code. Anyone who
+      can see the code can forge sessions or tokens. Load it from an environment
+      variable or secret store.
+    metadata:
+      checklist: AC08
+      owasp: "A04:2025"
+    pattern-either:
+      - pattern: jwt.sign($P, "...", ...)
+      - pattern: jwt.verify($T, "...", ...)
+      - pattern: 'session({..., secret: "...", ...})'
+      - pattern: cookieParser("...")
+
+  - id: sb-ac08-py-hardcoded-secret-key
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A secret key is written directly in the code. Anyone who can see the code
+      can forge sessions or tokens. Load it from an environment variable.
+    metadata:
+      checklist: AC08
+      owasp: "A04:2025"
+    pattern-either:
+      - pattern: SECRET_KEY = "..."
+      - pattern: $APP.secret_key = "..."
+      - pattern: '$APP.config["SECRET_KEY"] = "..."'
+      - pattern: jwt.encode($P, "...", ...)
+
+  - id: sb-ac08-js-tls-verification-off
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Certificate checking is switched off for an outgoing connection. Anyone on
+      the network path can read and change the traffic, including any keys or
+      tokens sent over it.
+    metadata:
+      checklist: AC08
+      owasp: "A04:2025"
+    pattern-either:
+      - pattern: '{..., rejectUnauthorized: false, ...}'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+
+  - id: sb-ac08-py-tls-verification-off
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Certificate checking is switched off for an outgoing connection. Anyone on
+      the network path can read and change the traffic, including any keys or
+      tokens sent over it.
+    metadata:
+      checklist: AC08
+      owasp: "A04:2025"
+    pattern-either:
+      - pattern: requests.$M(..., verify=False, ...)
+      - pattern: httpx.$M(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)

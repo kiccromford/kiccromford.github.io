@@ -1,0 +1,9 @@
+# Changes to the security checks and AI instructions need the owner's review.
+# Created by the secure build framework. Edit freely: it will not be overwritten.
+/.github/ @kiccromfordtechnical-droid
+/.semgrep/ @kiccromfordtechnical-droid
+/secure-build/ @kiccromfordtechnical-droid
+/.claude/ @kiccromfordtechnical-droid
+/AGENTS.md @kiccromfordtechnical-droid
+/CLAUDE.md @kiccromfordtechnical-droid
+/.cursor/rules/ @kiccromfordtechnical-droid

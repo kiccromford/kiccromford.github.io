@@ -64,7 +64,7 @@ DEFAULTS = {
 }
 
 SETTINGS_KEYS = ["headline", "lead", "form link", "youtube link", "instagram link", "facebook link",
-                 "bible version"]
+                 "bible version", "github repository", "editor sign in helper"]
 THEME_KEYS = ["published", "title", "passage", "reference", "translation",
               "encouragement", "image description", "daily verses",
               "word from the pastor", "pastor approved"]
@@ -76,6 +76,8 @@ FORM_HOSTS = {"forms.office.com", "forms.cloud.microsoft"}
 YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "youtu.be", "m.youtube.com"}
 INSTAGRAM_HOSTS = {"www.instagram.com", "instagram.com"}
 FACEBOOK_HOSTS = {"www.facebook.com", "facebook.com", "m.facebook.com"}
+REPO_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
+SUNDAY_WORD_LIMIT = 420
 
 # Site wide parts used by the header and footer on every page. Filled in by main().
 SITE: dict = {"logo": None, "instagram": None, "facebook": None}
@@ -237,12 +239,107 @@ def load_themes(folder: Path) -> list[Theme]:
             t.fields = parse_fields(read_text(p), THEME_KEYS)
         elif p.suffix.lower() in IMAGE_TYPES:
             t.image = p
+    # Entries saved by the site editor (content/themes/*.json) override a text file
+    # for the same month. Everything in them is checked before it is used.
+    for p in sorted(folder.glob("*.json")):
+        entry = load_theme_json(p, folder)
+        if entry:
+            month, fields, image = entry
+            t = themes.setdefault(month, Theme(month))
+            t.fields = {**t.fields, **fields}
+            if image:
+                t.image = image
     out = []
     for t in themes.values():
         published = is_yes(t.fields.get("published")) if t.fields else True
         if published and (t.image or t.fields.get("passage") or t.fields.get("title")):
             out.append(t)
     return sorted(out, key=lambda t: t.month)
+
+
+def read_json(path: Path) -> dict | None:
+    """A small JSON object from a content file, or None (with a warning) if it is not one."""
+    try:
+        if path.stat().st_size > 100_000:
+            raise ValueError("file too large")
+        data = json.loads(read_text(path))
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+        return data
+    except (OSError, ValueError) as exc:
+        print(f"warning: {path.name} skipped: {type(exc).__name__}", file=sys.stderr)
+        return None
+
+
+def clean_text(value, limit: int) -> str:
+    return str(value or "").replace("\r\n", "\n").strip()[:limit]
+
+
+def load_theme_json(path: Path, folder: Path) -> tuple[str, dict, Path | None] | None:
+    data = read_json(path)
+    if data is None:
+        return None
+    month = clean_text(data.get("theme_month"), 7)
+    if not MONTH_RE.match(month):
+        print(f"warning: {path.name} skipped: month must look like 2027-01", file=sys.stderr)
+        return None
+    fields = {
+        "title": clean_text(data.get("title"), 120),
+        "passage": clean_text(data.get("passage"), 1200),
+        "reference": clean_text(data.get("reference"), 80),
+        "translation": clean_text(data.get("translation"), 20),
+        "image description": clean_text(data.get("image_description"), 600),
+        "daily verses": clean_text(data.get("daily_verses"), 2000),
+        "published": "yes" if data.get("published", True) is not False else "no",
+    }
+    image = None
+    name = Path(str(data.get("image") or "")).name   # a file name only: no folders, no "..", no web addresses
+    if name:
+        candidate = folder / name
+        if candidate.suffix.lower() in IMAGE_TYPES and candidate.is_file():
+            image = candidate
+        else:
+            print(f"warning: {path.name}: picture {name[:60]} not found or not a JPG, PNG or WebP", file=sys.stderr)
+    return month, {k: v for k, v in fields.items() if v}, image
+
+
+# ---------------------------------------------------------------- Sunday words
+
+@dataclass
+class SundayWord:
+    sunday: dt.date
+    word: str
+
+
+def load_sunday_words(folder: Path) -> list[SundayWord]:
+    """Words the pastor saves in the site editor, one file per Sunday."""
+    out = []
+    if not folder.is_dir():
+        return out
+    for p in sorted(folder.glob("*.json")):
+        data = read_json(p)
+        if data is None:
+            continue
+        try:
+            sunday = dt.date.fromisoformat(str(data.get("sunday", ""))[:10])
+        except ValueError:
+            print(f"warning: {p.name} skipped: no valid Sunday date", file=sys.stderr)
+            continue
+        word = str(data.get("word") or "").replace("\r\n", "\n").strip()
+        if not word:
+            continue
+        if len(word) > SUNDAY_WORD_LIMIT:
+            print(f"warning: {p.name} skipped: {len(word)} characters, the limit is {SUNDAY_WORD_LIMIT}",
+                  file=sys.stderr)
+            continue
+        out.append(SundayWord(sunday, word))
+    return sorted(out, key=lambda w: w.sunday)
+
+
+def pick_sunday_word(words: list[SundayWord], today: dt.date) -> SundayWord | None:
+    """The most recent word dated on or before today."""
+    earlier = [w for w in words if w.sunday <= today]
+    return earlier[-1] if earlier else None
 
 
 def pick_theme(themes: list[Theme], today: dt.date) -> Theme | None:
@@ -764,13 +861,15 @@ def pastor_message(theme: Theme | None, word: dict) -> str:
     return word.get("message", "")
 
 
-def section_pastor_word(pastor: Picture | None, word: dict, message: str = "", prefix: str = "") -> str:
+def section_pastor_word(pastor: Picture | None, word: dict, message: str = "", prefix: str = "",
+                        sunday: dt.date | None = None) -> str:
     """Pastor's word corner: the pastor's photo in a circle beside his message.
     Ends with a thank you, then a short line on who leads the church."""
     pastor_img = img_tag(pastor, f"{prefix}images/", "Pastor Bimbo Odunsi", "(min-width: 1000px) 340px, 70vw",
                          "pastor-img") if pastor else ""
     title = word.get("title") or "A word from our pastor"
     signed = word.get("signed") or "Pastor Bimbo Odunsi"
+    sunday_label = (", Sunday " + str(sunday.day) + sunday.strftime(" %B")) if sunday and message else ""
     if message:
         body = f"""
       <blockquote class="pastor-quote">{paragraphs(message)}<p>Thank you for worshipping with us.</p></blockquote>
@@ -784,7 +883,7 @@ def section_pastor_word(pastor: Picture | None, word: dict, message: str = "", p
   <div class="wrap pastor-grid">
     <div class="pastor-photo">{pastor_img}</div>
     <div>
-      <p class="eyebrow">Pastor's word corner</p>
+      <p class="eyebrow">Pastor's word corner{sunday_label}</p>
       <h2 id="pastor-title">{e(title)}</h2>{body}
       <p class="pastor-led">KICC Romford is led by Pastor Bimbo Odunsi and is part of Kingsway International Christian Centre.</p>
     </div>
@@ -796,7 +895,7 @@ def section_pastor_word(pastor: Picture | None, word: dict, message: str = "", p
 
 def build_home(settings: dict, photos: dict, theme: Theme | None, theme_pic: Picture | None,
                pathways: list[Pathway], verse: dict | None, today: dt.date,
-               pastor_word: dict | None = None) -> str:
+               pastor_word: dict | None = None, sunday_word: SundayWord | None = None) -> str:
     form_url = safe_url(settings.get("form link"), FORM_HOSTS)
     youtube = safe_url(settings.get("youtube link"), YOUTUBE_HOSTS)
     headline = settings.get("headline") or DEFAULTS["headline"]
@@ -813,8 +912,12 @@ def build_home(settings: dict, photos: dict, theme: Theme | None, theme_pic: Pic
     out.append(section_feature(theme, theme_pic))
     out.append(section_verse(verse, today, theme, photos.get("verse")))
     out.append(section_info_panel(photos.get("visit")))
-    out.append(section_pastor_word(photos.get("pastor"), pastor_word or {},
-                                   pastor_message(theme, pastor_word or {})))
+    if sunday_word:
+        out.append(section_pastor_word(photos.get("pastor"), pastor_word or {}, sunday_word.word,
+                                       sunday=sunday_word.sunday))
+    else:
+        out.append(section_pastor_word(photos.get("pastor"), pastor_word or {},
+                                       pastor_message(theme, pastor_word or {})))
     out.append("</main>")
     out.append(connect_card(form_url))
     out.append(footer(verse["copyright"] if verse and verse.get("copyright") else None))
@@ -877,6 +980,166 @@ def build_404() -> str:
 </div></section></main>""", footer()])
 
 
+# ---------------------------------------------------------------- site editor (/admin)
+
+# Third party code in the editor: Sveltia CMS 5.4.1, self hosted in assets/admin
+# (see assets/admin/SOURCE.txt and secure-build/third-party.toml). The editor page
+# gets its own content security policy: scripts only from this site, network
+# calls only to GitHub, the church's sign in helper and the CMS's own pinned
+# language files, fonts only from the pinned font folder the CMS uses.
+CMS_LOCALES = "https://unpkg.com/@sveltia/cms@5.4.1/locales/"
+CMS_FONTS = "https://cdn.jsdelivr.net/fontsource/fonts/"
+
+
+def editor_helper(settings: dict) -> str | None:
+    url = safe_url(settings.get("editor sign in helper"))
+    if not url:
+        return None
+    host = urllib.parse.urlsplit(url).hostname or ""
+    return url.rstrip("/") if host.endswith(".workers.dev") else None
+
+
+def yaml_str(value: str) -> str:
+    """A YAML double quoted string (JSON strings are valid YAML)."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def editor_config(repo: str, helper: str) -> str:
+    return f"""# Site editor settings, written by tools/build.py. Edit tools/build.py, not this file.
+backend:
+  name: github
+  repo: {yaml_str(repo)}
+  branch: main
+  base_url: {yaml_str(helper)}
+  auth_scope: public_repo
+site_url: https://{repo.split("/")[1] if repo.split("/")[1].endswith(".github.io") else ""}
+media_folder: content/uploads
+public_folder: /content/uploads
+collections:
+  - name: sunday_words
+    label: Sunday word
+    label_singular: Sunday word
+    description: The pastor's word for the welcome page. The newest word dated on or before today is shown.
+    folder: content/sunday-words
+    extension: json
+    format: json
+    create: true
+    delete: true
+    slug: "{{{{sunday}}}}"
+    identifier_field: sunday
+    summary: "{{{{sunday}}}}"
+    sortable_fields: [sunday]
+    fields:
+      - name: sunday
+        label: Sunday
+        widget: datetime
+        time_format: false
+        format: YYYY-MM-DD
+        picker_utc: true
+        hint: The Sunday this word is for.
+      - name: word
+        label: Word for this Sunday
+        widget: text
+        maxlength: {SUNDAY_WORD_LIMIT}
+        pattern: ['^[\\s\\S]{{1,{SUNDAY_WORD_LIMIT}}}$', 'Please keep it to {SUNDAY_WORD_LIMIT} characters or fewer']
+        hint: Up to {SUNDAY_WORD_LIMIT} characters. "Thank you for worshipping with us." is added at the end by itself.
+  - name: themes
+    label: Theme of the month
+    label_singular: Theme
+    folder: content/themes
+    extension: json
+    format: json
+    create: true
+    delete: false
+    slug: "{{{{theme_month}}}}"
+    identifier_field: title
+    summary: "{{{{theme_month}}}}: {{{{title}}}}"
+    sortable_fields: [theme_month]
+    media_folder: ""
+    public_folder: ""
+    fields:
+      - name: theme_month
+        label: Month
+        widget: string
+        pattern: ['^[0-9]{{4}}-(0[1-9]|1[0-2])$', 'Write the year, a hyphen, then the month: 2027-01 for January 2027']
+        hint: Year then month, for example 2027-01. It switches on by itself on the 1st of that month.
+      - name: title
+        label: Theme title
+        widget: string
+      - name: image
+        label: Theme picture
+        widget: image
+        required: false
+        hint: 1920 by 1080 pixels, JPG or PNG, under 15 MB. Please use the website version without the church address and phone number.
+      - name: image_description
+        label: Describe the picture in a sentence
+        widget: text
+        required: false
+        hint: For people who cannot see the picture, for example blind visitors using a screen reader.
+      - name: passage
+        label: Bible passage
+        widget: text
+      - name: reference
+        label: Reference
+        widget: string
+        hint: For example Matthew 19:26
+      - name: translation
+        label: Translation
+        widget: string
+        default: NIV
+      - name: daily_verses
+        label: Daily verses (optional)
+        widget: text
+        required: false
+        hint: "One line per day: the day number, a colon, then the reference. For example 4: Philippians 4:13"
+      - name: published
+        label: Show on the website
+        widget: boolean
+        default: true
+"""
+
+
+def editor_page(ready: bool, helper: str | None) -> str:
+    connect = " ".join(x for x in ("https://api.github.com", helper or "", CMS_LOCALES) if x)
+    csp = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+           f"font-src 'self' {CMS_FONTS}; img-src 'self' data: blob: https://avatars.githubusercontent.com "
+           f"https://raw.githubusercontent.com; connect-src 'self' {connect}; media-src 'self' blob:; "
+           "worker-src 'self' blob:; base-uri 'none'; form-action 'none'")
+    if ready:
+        body = '<script src="../assets/admin/sveltia-cms.js"></script>'
+    else:
+        body = ("<main style=\"font-family:system-ui;max-width:40rem;margin:4rem auto;padding:0 1rem\">"
+                "<h1>Site editor not set up yet</h1><p>Add the GitHub repository and the editor sign in helper "
+                "to content/settings.txt. The setup guide explains how.</p></main>")
+    return f"""<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{e(csp)}">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>KICC Romford site editor</title>
+</head>
+<body>
+{body}
+</body>
+</html>
+"""
+
+
+def build_editor(settings: dict, out: Path) -> bool:
+    repo = (settings.get("github repository") or "").strip()
+    helper = editor_helper(settings)
+    ready = bool(REPO_RE.match(repo) and helper)
+    admin = out / "admin"
+    admin.mkdir(parents=True, exist_ok=True)
+    (admin / "index.html").write_text(editor_page(ready, helper), encoding="utf-8")
+    if ready:
+        (admin / "config.yml").write_text(editor_config(repo, helper), encoding="utf-8")
+    return ready
+
+
 # ---------------------------------------------------------------- main
 
 def set_site(settings: dict, content: Path, out: Path) -> None:
@@ -917,13 +1180,15 @@ def main(argv: list[str] | None = None) -> int:
         if theme and theme.image else None
 
     pathways = load_pathways(content / "pathways")
+    sunday_word = pick_sunday_word(load_sunday_words(content / "sunday-words"), today)
     verse = fetch_verse(os.environ.get("YOUVERSION_APP_KEY"),
                         settings.get("bible version") or DEFAULTS["bible version"], today,
                         passage_id=theme_passage_for(theme, today))
     pastor_word = load_pastor_word(content)
 
     (out / "index.html").write_text(
-        build_home(settings, photos, theme, theme_pic, pathways, verse, today, pastor_word), encoding="utf-8")
+        build_home(settings, photos, theme, theme_pic, pathways, verse, today, pastor_word, sunday_word),
+        encoding="utf-8")
     form_url = safe_url(settings.get("form link"), FORM_HOSTS)
     for p in pathways:
         pic = process_image(p.image, out / "images", f"start-{p.slug}", 1440, 16 / 9) if p.image else None
@@ -931,10 +1196,13 @@ def main(argv: list[str] | None = None) -> int:
         page_dir.mkdir(parents=True)
         (page_dir / "index.html").write_text(build_pathway(p, pic, form_url), encoding="utf-8")
     (out / "404.html").write_text(build_404(), encoding="utf-8")
+    editor_ready = build_editor(settings, out)
 
     verse_state = "fallback" if not verse else ("theme" if verse["from_theme"] else "votd")
     print(f"built {today.isoformat()}: theme={'yes' if theme else 'none'}, "
-          f"pathways={len(pathways)}, verse={verse_state}")
+          f"pathways={len(pathways)}, verse={verse_state}, "
+          f"sunday word={sunday_word.sunday.isoformat() if sunday_word else 'none'}, "
+          f"editor={'ready' if editor_ready else 'not set up'}")
     return 0
 
 
