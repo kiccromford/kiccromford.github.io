@@ -4,3 +4,12 @@ __pycache__/
 .env
 .env.*
 .DS_Store
+
+# secure-build:start
+# Secrets must never be committed (AC08). Keep dummy values in .env.example.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# secure-build:end
