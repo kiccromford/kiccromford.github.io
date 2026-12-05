@@ -901,7 +901,7 @@ def build_home(settings: dict, photos: dict, theme: Theme | None, theme_pic: Pic
     headline = settings.get("headline") or DEFAULTS["headline"]
     lead = settings.get("lead") or DEFAULTS["lead"]
 
-    out = [head("New here? Welcome to KICC Romford",
+    out = [head("Welcome to KICC Romford",
                 "Planning a visit to KICC Romford? Sunday service runs 11am to 1.30pm at "
                 "1A Carlisle Road, Romford RM1 2QP, with free parking, step free entry and a children's service.",
                 "")]
