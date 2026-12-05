@@ -1,0 +1,6 @@
+# SAMPLE settings used only by the tests and the preview. Not published.
+Headline: New here? You are welcome at KICC Romford.
+Lead: See what a Sunday looks like, where we meet and how to get there. Then let us know you came, so we can say hello.
+Form link: https://forms.office.com/r/SAMPLE
+YouTube link: https://www.youtube.com/@sample
+Bible version: 113

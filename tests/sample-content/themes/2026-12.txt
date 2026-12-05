@@ -1,0 +1,9 @@
+# SAMPLE theme for tests and preview only.
+Published: yes
+Title: Sample theme title
+Passage: For God so loved the world that He gave His one and only Son,
+that everyone who believes in Him shall not perish but have eternal life.
+Reference: John 3:16
+Translation: BSB
+Encouragement: Sample encouragement line written by the church for newcomers.
+Image description: Sample monthly theme graphic

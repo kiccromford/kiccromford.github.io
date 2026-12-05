@@ -1,0 +1,27 @@
+HOW TO ADD A MONTHLY THEME
+
+1. Name the theme graphic after its month, as year then month: 2027-01.jpg for January 2027.
+   JPG, PNG or WebP, ideally 1920 x 1080 pixels. If you can, use a version
+   without the address and phone number; the website already shows them.
+2. Copy _template.txt, rename the copy to the same name with .txt (2027-01.txt) and fill it in.
+   The text file is optional: with only the picture, the site shows the picture on its own.
+3. Upload both files into this folder (Add file, Upload files, Commit changes).
+
+The site shows this month's theme automatically. If there is none for this month,
+it keeps showing the most recent one. You can add months in advance.
+
+DAILY VERSES THAT MATCH THE THEME (optional)
+
+At the bottom of the month's text file there is a "Daily verses:" line.
+Under it, add one line for each day you want a verse that fits the theme:
+
+  1: Matthew 19:26
+  2: Mark 9:23
+  15: Philippians 4:6-7
+
+Write the day number, a colon, then the reference as you normally would
+(book, chapter, colon, verse). A short range in one chapter is fine.
+The site fetches the words itself in the Bible version set in settings.txt,
+so you never type the verse out. On days without a line, the site uses the
+Bible App's own verse of the day. If a reference is not understood it is
+skipped and the build log says which day.

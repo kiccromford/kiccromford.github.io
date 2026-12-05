@@ -1,0 +1,890 @@
+#!/usr/bin/env python3
+"""Build the KICC Romford welcome site into dist/.
+
+Reads plain text content from content/, processes photos, fetches the verse of
+the day (only when the YOUVERSION_APP_KEY environment variable is set) and
+writes a static site with no JavaScript.
+
+Usage:
+    python3 tools/build.py            # build into dist/
+    python3 tools/build.py --today 2027-01-15   # build as if it were that date
+
+Security notes
+- Every piece of content is HTML escaped before it is written (AC05).
+- Links from content files must be https and, where it matters, on an allowed host.
+- Photos are decoded and re-encoded, which drops all hidden data such as GPS.
+- The YouVersion key is read from the environment only and never printed (AC08).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html
+import json
+import os
+import re
+import shutil
+import sys
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from PIL import Image, ImageOps
+
+ROOT = Path(__file__).resolve().parent.parent
+CONTENT = ROOT / "content"
+ASSETS = ROOT / "assets"
+DIST = ROOT / "dist"
+LONDON = ZoneInfo("Europe/London")
+
+# Decoding very large images can exhaust memory; refuse anything bigger.
+Image.MAX_IMAGE_PIXELS = 50_000_000
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".webp")
+
+# Fixed facts, in the church's own words (see DESIGN.md, Voice).
+CHURCH = {
+    "name": "KICC Romford",
+    "time": "Every Sunday, 11am to 1.30pm",
+    "address": "1A Carlisle Road, off Victoria Road, Romford RM1 2QP",
+    "phone": "020 8525 0000",
+    "phone_link": "tel:+442085250000",
+    "email": "kicc_romford@kicc.org.uk",
+    "social": "@kiccromford",
+    "maps": "https://www.google.com/maps/search/?api=1&query=1A+Carlisle+Road+Romford+RM1+2QP",
+    "privacy": "https://www.kicc.org.uk/privacy-policy/",
+    "kicc": "https://www.kicc.org.uk/",
+    "bible_app": "https://www.bible.com/verse-of-the-day",
+}
+
+DEFAULTS = {
+    "headline": "Welcome to church.",
+    "lead": "See what a Sunday looks like, where we meet and how to get there. "
+            "Then let us know you came, so we can say hello.",
+    "bible version": "113",
+}
+
+SETTINGS_KEYS = ["headline", "lead", "form link", "youtube link", "bible version"]
+THEME_KEYS = ["published", "title", "passage", "reference", "translation",
+              "encouragement", "image description", "daily verses"]
+PASTOR_KEYS = ["title", "message", "signed"]
+PATHWAY_KEYS = ["published", "order", "icon", "title", "line", "intro", "body",
+                "next step", "button label", "button link", "image description"]
+
+FORM_HOSTS = {"forms.office.com", "forms.cloud.microsoft"}
+YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "youtu.be", "m.youtube.com"}
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+PASSAGE_RE = re.compile(r"^[1-4A-Z]{3}\.\d{1,3}(?:\.\d{1,3}(?:-\d{1,3})?)?$")
+
+
+# ---------------------------------------------------------------- content files
+
+def parse_fields(text: str, keys: list[str]) -> dict[str, str]:
+    """Parse "Key: value" lines. A line that does not start with a known key
+    continues the previous value, so passages can run over several lines."""
+    known = {k.lower() for k in keys}
+    out: dict[str, str] = {}
+    current = None
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if line.lstrip().startswith("#"):
+            continue
+        m = re.match(r"^\s*([A-Za-z][A-Za-z ]*?)\s*:\s?(.*)$", line)
+        if m and m.group(1).strip().lower() in known:
+            current = m.group(1).strip().lower()
+            out[current] = m.group(2).strip()
+        elif current is not None:
+            if line.strip() == "" and out[current] == "":
+                continue
+            out[current] = out[current] + "\n" + line.strip()
+    return {k: v.strip() for k, v in out.items()}
+
+
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8-sig", errors="replace")
+
+
+def is_yes(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"yes", "y", "true"}
+
+
+def safe_url(value: str | None, hosts: set[str] | None = None) -> str | None:
+    """Return the link only if it is https (and on an allowed host when given)."""
+    if not value:
+        return None
+    value = value.strip()
+    try:
+        parts = urllib.parse.urlsplit(value)
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not parts.netloc or parts.username or parts.password:
+        return None
+    host = (parts.hostname or "").lower()
+    if hosts is not None and host not in hosts:
+        return None
+    return value
+
+
+def e(text: str | None) -> str:
+    """Escape text for HTML element content and attribute values."""
+    return html.escape(text or "", quote=True)
+
+
+def paragraphs(text: str | None) -> str:
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", text or "") if b.strip()]
+    return "\n".join(f"<p>{e(' '.join(b.splitlines()))}</p>" for b in blocks)
+
+
+def lines_br(text: str | None) -> str:
+    return "<br>".join(e(l.strip()) for l in (text or "").splitlines() if l.strip())
+
+
+# ---------------------------------------------------------------- images
+
+@dataclass
+class Picture:
+    large: str
+    small: str
+    width: int
+    height: int
+
+
+def find_image(folder: Path, stem: str) -> Path | None:
+    for ext in IMAGE_TYPES:
+        for cand in (folder / f"{stem}{ext}", folder / f"{stem}{ext.upper()}"):
+            if cand.is_file():
+                return cand
+    return None
+
+
+def crop_to(img: Image.Image, aspect: float) -> Image.Image:
+    w, h = img.size
+    if w / h > aspect:
+        nw = int(h * aspect)
+        left = (w - nw) // 2
+        return img.crop((left, 0, left + nw, h))
+    nh = int(w / aspect)
+    top = (h - nh) // 2
+    return img.crop((0, top, w, top + nh))
+
+
+def process_image(src: Path, out_dir: Path, name: str, large_w: int,
+                  aspect: float | None = None) -> Picture | None:
+    """Re-encode an uploaded image as two clean JPEGs. Returns None if unusable."""
+    try:
+        if src.stat().st_size > MAX_UPLOAD_BYTES:
+            print(f"warning: {src.name} is larger than 15 MB, skipped", file=sys.stderr)
+            return None
+        with Image.open(src) as opened:
+            img = ImageOps.exif_transpose(opened).convert("RGB")
+    except Exception:  # unreadable or not an image
+        print(f"warning: {src.name} could not be read as an image, skipped", file=sys.stderr)
+        return None
+    if aspect:
+        img = crop_to(img, aspect)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sizes = {}
+    for label, width in (("large", large_w), ("small", large_w // 2)):
+        width = min(width, img.width)
+        height = round(img.height * width / img.width)
+        resized = img.resize((width, height), Image.LANCZOS)
+        clean = Image.new("RGB", resized.size)  # fresh image: no EXIF, GPS or ICC carried over
+        clean.paste(resized)
+        fname = f"{name}-{width}.jpg"
+        clean.save(out_dir / fname, "JPEG", quality=80, optimize=True, progressive=True)
+        sizes[label] = (fname, width, height)
+    return Picture(sizes["large"][0], sizes["small"][0], sizes["large"][1], sizes["large"][2])
+
+
+def img_tag(pic: Picture, prefix: str, alt: str, sizes: str, cls: str = "",
+            lazy: bool = True) -> str:
+    small_w = int(re.search(r"-(\d+)\.jpg$", pic.small).group(1))
+    lazy_attr = ' loading="lazy"' if lazy else ""
+    return (f'<img class="{cls}" src="{prefix}{pic.large}" '
+            f'srcset="{prefix}{pic.small} {small_w}w, {prefix}{pic.large} {pic.width}w" '
+            f'sizes="{sizes}" width="{pic.width}" height="{pic.height}" '
+            f'alt="{e(alt)}"{lazy_attr}>')
+
+
+# ---------------------------------------------------------------- themes
+
+@dataclass
+class Theme:
+    month: str
+    fields: dict = field(default_factory=dict)
+    image: Path | None = None
+
+
+def load_themes(folder: Path) -> list[Theme]:
+    themes: dict[str, Theme] = {}
+    if not folder.is_dir():
+        return []
+    for p in folder.iterdir():
+        if p.name.startswith(("_", ".")):
+            continue
+        m = MONTH_RE.match(p.stem)
+        if not m:
+            continue
+        t = themes.setdefault(p.stem, Theme(p.stem))
+        if p.suffix.lower() == ".txt":
+            t.fields = parse_fields(read_text(p), THEME_KEYS)
+        elif p.suffix.lower() in IMAGE_TYPES:
+            t.image = p
+    out = []
+    for t in themes.values():
+        published = is_yes(t.fields.get("published")) if t.fields else True
+        if published and (t.image or t.fields.get("passage") or t.fields.get("title")):
+            out.append(t)
+    return sorted(out, key=lambda t: t.month)
+
+
+def pick_theme(themes: list[Theme], today: dt.date) -> Theme | None:
+    """This month's theme, else the most recent earlier one, else none."""
+    this_month = f"{today.year:04d}-{today.month:02d}"
+    earlier = [t for t in themes if t.month <= this_month]
+    return earlier[-1] if earlier else None
+
+
+def month_label(month: str) -> str:
+    y, m = month.split("-")
+    return dt.date(int(y), int(m), 1).strftime("%B %Y")
+
+
+# ---------------------------------------------------------------- photos and pastor's word
+
+# name, largest width, shape (width / height)
+PHOTO_SLOTS = (("church", 2000, 16 / 9), ("visit", 1200, 16 / 9), ("pastor", 800, 4 / 5),
+               ("verse", 1200, 1))
+
+
+def load_pastor_word(content: Path) -> dict:
+    path = content / "pastor.txt"
+    return parse_fields(read_text(path), PASTOR_KEYS) if path.is_file() else {}
+
+
+# ---------------------------------------------------------------- pathways
+
+@dataclass
+class Pathway:
+    slug: str
+    fields: dict
+    image: Path | None
+
+
+def load_pathways(folder: Path, include_drafts: bool = False) -> list[Pathway]:
+    """Published pathways in order. include_drafts is only for the section library."""
+    out = []
+    if not folder.is_dir():
+        return out
+    for p in sorted(folder.glob("*.txt")):
+        slug = p.stem
+        if not SLUG_RE.match(slug):
+            print(f"warning: pathway file name {p.name} is not allowed, skipped", file=sys.stderr)
+            continue
+        f = parse_fields(read_text(p), PATHWAY_KEYS)
+        if not is_yes(f.get("published")) and not include_drafts:
+            continue
+        if not include_drafts and not all(f.get(k) for k in ("title", "line", "intro", "body")):
+            print(f"warning: pathway {slug} is published but missing text, skipped", file=sys.stderr)
+            continue
+        out.append(Pathway(slug, f, find_image(folder, slug)))
+
+    def order(pw: Pathway) -> int:
+        try:
+            return int(pw.fields.get("order", "99"))
+        except ValueError:
+            return 99
+    return sorted(out, key=order)
+
+
+# ---------------------------------------------------------------- verse of the day
+
+API = "https://api.youversion.com/v1"
+
+
+def _get_json(url: str, key: str, opener) -> dict:
+    req = urllib.request.Request(url, headers={"X-YVP-App-Key": key, "Accept": "application/json"})
+    with opener(req, timeout=10) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"status {resp.status}")
+        return json.loads(resp.read(1_000_000).decode("utf-8"))
+
+
+# Bible book names as people type them, mapped to the USFM codes the API uses.
+_BOOKS = {
+    "GEN": "genesis gen", "EXO": "exodus exod ex", "LEV": "leviticus lev", "NUM": "numbers num",
+    "DEU": "deuteronomy deut", "JOS": "joshua josh", "JDG": "judges judg", "RUT": "ruth",
+    "1SA": "1 samuel 1 sam", "2SA": "2 samuel 2 sam", "1KI": "1 kings 1 kgs", "2KI": "2 kings 2 kgs",
+    "1CH": "1 chronicles 1 chron", "2CH": "2 chronicles 2 chron", "EZR": "ezra", "NEH": "nehemiah neh",
+    "EST": "esther esth", "JOB": "job", "PSA": "psalm psalms ps psa", "PRO": "proverbs prov",
+    "ECC": "ecclesiastes eccl", "SNG": "song of songs song of solomon song", "ISA": "isaiah isa",
+    "JER": "jeremiah jer", "LAM": "lamentations lam", "EZK": "ezekiel ezek", "DAN": "daniel dan",
+    "HOS": "hosea hos", "JOL": "joel", "AMO": "amos", "OBA": "obadiah obad", "JON": "jonah",
+    "MIC": "micah mic", "NAM": "nahum nah", "HAB": "habakkuk hab", "ZEP": "zephaniah zeph",
+    "HAG": "haggai hag", "ZEC": "zechariah zech", "MAL": "malachi mal",
+    "MAT": "matthew matt mt", "MRK": "mark mk", "LUK": "luke lk", "JHN": "john jn",
+    "ACT": "acts", "ROM": "romans rom", "1CO": "1 corinthians 1 cor", "2CO": "2 corinthians 2 cor",
+    "GAL": "galatians gal", "EPH": "ephesians eph", "PHP": "philippians phil",
+    "COL": "colossians col", "1TH": "1 thessalonians 1 thess", "2TH": "2 thessalonians 2 thess",
+    "1TI": "1 timothy 1 tim", "2TI": "2 timothy 2 tim", "TIT": "titus", "PHM": "philemon philem",
+    "HEB": "hebrews heb", "JAS": "james jas", "1PE": "1 peter 1 pet", "2PE": "2 peter 2 pet",
+    "1JN": "1 john", "2JN": "2 john", "3JN": "3 john", "JUD": "jude", "REV": "revelation rev",
+}
+BOOK_NAMES: dict[str, str] = {}
+for _code, _names in _BOOKS.items():
+    _words = _names.split()
+    _i = 0
+    while _i < len(_words):
+        # numbered books are written as two words: "1 samuel", "1 sam"
+        if _words[_i].isdigit():
+            BOOK_NAMES[f"{_words[_i]} {_words[_i + 1]}"] = _code
+            _i += 2
+        else:
+            _j = _i
+            # multi word names such as "song of songs"
+            if _words[_i] == "song" and _i + 2 < len(_words) and _words[_i + 1] == "of":
+                BOOK_NAMES[" ".join(_words[_i:_i + 3])] = _code
+                _i += 3
+                continue
+            BOOK_NAMES[_words[_j]] = _code
+            _i += 1
+
+REF_RE = re.compile(r"^\s*([1-3]?\s*[A-Za-z][A-Za-z ]*?)\.?\s+(\d{1,3})\s*[:.]\s*(\d{1,3})(?:\s*-\s*(\d{1,3}))?\s*$")
+
+
+def to_usfm(reference: str) -> str | None:
+    """'Matthew 19:26' -> 'MAT.19.26'; 'Phil 4:6-7' -> 'PHP.4.6-7'. None if not understood."""
+    m = REF_RE.match(reference or "")
+    if not m:
+        return None
+    book = re.sub(r"\s+", " ", m.group(1).strip().lower())
+    book = re.sub(r"^([1-3])(?=[a-z])", r"\1 ", book)
+    code = BOOK_NAMES.get(book)
+    if not code:
+        return None
+    usfm = f"{code}.{int(m.group(2))}.{int(m.group(3))}"
+    if m.group(4):
+        if int(m.group(4)) <= int(m.group(3)):
+            return None
+        usfm += f"-{int(m.group(4))}"
+    return usfm if PASSAGE_RE.match(usfm) else None
+
+
+def daily_verses(theme: Theme | None) -> dict[int, str]:
+    """Read the theme's 'Daily verses' list: one line per day, '4: Philippians 4:13'."""
+    out: dict[int, str] = {}
+    if not theme:
+        return out
+    for line in theme.fields.get("daily verses", "").splitlines():
+        m = re.match(r"^\s*(\d{1,2})\s*[:.)]\s*(.+)$", line)
+        if not m or not 1 <= int(m.group(1)) <= 31:
+            continue
+        usfm = to_usfm(m.group(2))
+        if usfm:
+            out[int(m.group(1))] = usfm
+        else:
+            print(f"warning: daily verse for day {m.group(1)} not understood: {m.group(2)[:40]}", file=sys.stderr)
+    return out
+
+
+def theme_passage_for(theme: Theme | None, today: dt.date) -> str | None:
+    """Today's verse from this month's theme list, if the church gave one."""
+    if not theme or theme.month != f"{today.year:04d}-{today.month:02d}":
+        return None
+    return daily_verses(theme).get(today.day)
+
+
+def fetch_verse(key: str | None, version: str, today: dt.date,
+                opener=urllib.request.urlopen, passage_id: str | None = None) -> dict | None:
+    """Return {reference, text, version, copyright, from_theme} or None. Never raises.
+    With passage_id (from the theme's daily list) that verse is fetched;
+    otherwise YouVersion's own verse of the day."""
+    if not key:
+        return None
+    if not str(version).isdigit():
+        version = DEFAULTS["bible version"]
+    try:
+        from_theme = bool(passage_id)
+        if not passage_id:
+            day = today.timetuple().tm_yday
+            votd = _get_json(f"{API}/verse-of-the-days/{day}", key, opener)
+            passage_id = str(votd.get("passage_id", ""))
+        if not PASSAGE_RE.match(passage_id):
+            raise RuntimeError("unexpected passage id")
+        passage = _get_json(f"{API}/bibles/{version}/passages/{passage_id}?format=text", key, opener)
+        bible = _get_json(f"{API}/bibles/{version}", key, opener)
+        text = re.sub(r"<[^>]+>", " ", str(passage.get("content", "")))
+        text = re.sub(r"\s+", " ", text).strip()
+        reference = str(passage.get("reference", "")).strip()
+        if not text or not reference:
+            raise RuntimeError("empty passage")
+        return {
+            "reference": reference[:80],
+            "text": text[:1200],
+            "version": str(bible.get("abbreviation", "")).strip().strip('"')[:20],
+            "copyright": str(bible.get("copyright", "")).strip().strip('"')[:600],
+            "from_theme": from_theme,
+        }
+    except Exception as exc:  # network, status, JSON or shape problems
+        # Only the kind of error is printed, never the key or the response.
+        print(f"verse of the day unavailable: {type(exc).__name__}", file=sys.stderr)
+        return None
+
+
+# ---------------------------------------------------------------- icons
+
+ICONS = {
+    "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    "compass": '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+    "heart": '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    "people": '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/>'
+              '<circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.4 5 2.8 5 5.8"/>',
+    "star": '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    "book": '<path d="M4 5.5C6.5 4 9.5 4 12 5.5v14C9.5 18 6.5 18 4 19.5zM20 5.5C17.5 4 14.5 4 12 5.5v14c2.5-1.5 5.5-1.5 8 0z"/>',
+    "cross": '<path d="M12 3v18M7 8h10"/>',
+    "building": '<path d="M4 20V9l8-5 8 5v11"/><path d="M10 20v-5h4v5M3 20h18"/>',
+    "screen": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M10 8l4 2-4 2z M8 20h8"/>',
+    "child": '<circle cx="12" cy="6" r="2.5"/><path d="M8 12l4-2 4 2M12 10v5M9 21l3-6 3 6"/>',
+}
+
+
+def icon(name: str, size: int = 24) -> str:
+    body = ICONS.get(name, ICONS["compass"])
+    return (f'<svg class="icon" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
+            f'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+            f'stroke-linejoin="round" aria-hidden="true" focusable="false">{body}</svg>')
+
+
+# ---------------------------------------------------------------- page parts
+
+NEW_TAB = ' target="_blank" rel="noopener noreferrer"'
+NEW_TAB_NOTE = '<span class="sr-only"> (opens in a new tab)</span>'
+
+
+def head(title: str, description: str, prefix: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>{e(title)}</title>
+<meta name="description" content="{e(description)}">
+<link rel="preload" href="{prefix}assets/fonts/montserrat-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{prefix}assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="wordmark" href="{prefix}index.html">KICC Romford</a>
+    <a class="pill pill-navy pill-sm" href="{prefix}index.html#visit">Plan your visit</a>
+  </div>
+</header>
+"""
+
+
+def connect_card(form_url: str | None) -> str:
+    if form_url:
+        button = (f'<a class="pill pill-gold" href="{e(form_url)}"{NEW_TAB}>Fill in the welcome form '
+                  f'{icon("arrow", 18)}{NEW_TAB_NOTE}</a>')
+    else:
+        button = (f'<a class="pill pill-gold" href="mailto:{CHURCH["email"]}">Email us to say hello '
+                  f'{icon("arrow", 18)}</a>')
+    return f"""
+<section class="connect-wrap" id="tell-us" aria-labelledby="connect-title">
+  <div class="wrap">
+    <div class="connect">
+      <p class="eyebrow-dark">New here?</p>
+      <h2 id="connect-title">Tell us you visited</h2>
+      <p class="connect-lead">It takes about two minutes, and one form covers your whole family or group. We ask for your name, a mobile number and how you would like us to get in touch. Everything else is optional.</p>
+      <p>Someone from our welcome team will be in touch within 48 hours. Only the KICC Romford welcome and pastoral team see your answers.</p>
+      <div class="actions">{button}</div>
+      <p class="small">Read how we use your details in the <a href="{CHURCH["privacy"]}"{NEW_TAB}>KICC privacy policy{NEW_TAB_NOTE}</a>.</p>
+    </div>
+  </div>
+</section>
+"""
+
+
+def footer() -> str:
+    year = dt.datetime.now(LONDON).year
+    return f"""<footer class="foot">
+  <div class="wrap foot-inner">
+    <div>
+      <p class="foot-name">KICC Romford</p>
+      <p>{e(CHURCH["address"])}</p>
+      <p>{e(CHURCH["time"])}</p>
+    </div>
+    <div>
+      <p>Phone <a href="{CHURCH["phone_link"]}">{e(CHURCH["phone"])}</a></p>
+      <p>Email <a href="mailto:{CHURCH["email"]}">{e(CHURCH["email"])}</a></p>
+      <p>Social media {e(CHURCH["social"])}</p>
+      <p>Part of <a href="{CHURCH["kicc"]}"{NEW_TAB}>Kingsway International Christian Centre{NEW_TAB_NOTE}</a></p>
+    </div>
+  </div>
+  <div class="wrap"><p class="copy">© {year} Kingsway International Christian Centre</p></div>
+</footer>
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------- home page sections
+# Each section is its own function so the home page and the section library
+# (tools/build_library.py) use exactly the same markup. Names match DESIGN.md.
+
+def section_hero(headline: str, lead: str, church: Picture | None, prefix: str = "") -> str:
+    """Hero: the opening screen."""
+    hero_img = img_tag(church, f"{prefix}images/",
+                       "The main hall at KICC Romford, set out with rows of white chairs facing the stage",
+                       "(min-width: 1440px) 1368px, 100vw", "hero-img", lazy=False) if church else ""
+    return f"""
+<section class="hero-wrap" aria-labelledby="hero-title">
+  <div class="hero">
+    {hero_img}
+    <div class="hero-shade"></div>
+    <div class="hero-text">
+      <p class="hero-eyebrow">First time guest at KICC Romford?</p>
+      <h1 id="hero-title">{e(headline)}</h1>
+      <p class="hero-lead">{e(lead)}</p>
+      <p class="hero-time">{e(CHURCH["time"])}</p>
+      <div class="actions center">
+        <a class="pill pill-gold" href="#visit">Plan your visit {icon("arrow", 18)}</a>
+        <a class="pill pill-outline" href="#tell-us">Tell us you visited</a>
+      </div>
+    </div>
+  </div>
+</section>"""
+
+
+def section_card_panel(pathways: list[Pathway]) -> str:
+    """Card panel: "Where would you like to start?" as tall white cards on a stone panel.
+    Shown only when at least one pathway is published, because a single card
+    would only repeat the "Plan your visit" button."""
+    if not pathways:
+        return ""
+    cards = [("#visit", "compass", "I'm new here", "Times, directions, parking and what happens for children.")]
+    cards += [(f"start/{p.slug}/index.html", p.fields.get("icon", "compass"), p.fields["title"],
+               p.fields["line"]) for p in pathways]
+    card_html = "\n".join(f"""
+        <li><a class="card" href="{e(href)}">
+          <span class="card-icon">{icon(ic, 28)}</span>
+          <span class="card-title">{e(title)}</span>
+          <span class="card-line">{e(line)}</span>
+          <span class="card-more">Find out more {icon("arrow", 18)}</span>
+        </a></li>""" for href, ic, title, line in cards)
+    return f"""
+<section class="section" aria-labelledby="start-title">
+  <div class="band-panel">
+    <div class="wrap">
+      <h2 id="start-title">Where would you like to start?</h2>
+      <ul class="card-grid" role="list">{card_html}
+      </ul>
+    </div>
+  </div>
+</section>"""
+
+
+def section_three_columns(youtube: str | None) -> str:
+    """Three columns: "Join us on Sunday"."""
+    if youtube:
+        online_link = f'<a class="text-link" href="{e(youtube)}"{NEW_TAB}>Watch our live service {icon("arrow", 18)}{NEW_TAB_NOTE}</a>'
+        online_text = "Can't make it in person? Watch the Sunday service live on our YouTube channel."
+    else:
+        online_link = f'<a class="text-link" href="mailto:{CHURCH["email"]}">Ask us for the link {icon("arrow", 18)}</a>'
+        online_text = "Can't make it in person? Email us and we will send you the link to join online."
+    return f"""
+<section class="section" aria-labelledby="join-title">
+  <div class="wrap">
+    <h2 id="join-title" class="center-text">Join us on Sunday</h2>
+    <p class="section-lead center-text">Whether you come in person or join online, you are welcome.</p>
+    <div class="cols">
+      <div class="col">
+        <span class="col-icon">{icon("building", 28)}</span>
+        <h3>In person</h3>
+        <p>Every Sunday, 11am to 1.30pm, at 1A Carlisle Road, Romford.</p>
+        <a class="text-link" href="#visit">Plan your visit {icon("arrow", 18)}</a>
+      </div>
+      <div class="col">
+        <span class="col-icon">{icon("screen", 28)}</span>
+        <h3>Online</h3>
+        <p>{online_text}</p>
+        {online_link}
+      </div>
+      <div class="col">
+        <span class="col-icon">{icon("child", 28)}</span>
+        <h3>Children</h3>
+        <p>Our children's service runs at the same time as the main service.</p>
+        <a class="text-link" href="#visit">What to expect {icon("arrow", 18)}</a>
+      </div>
+    </div>
+  </div>
+</section>"""
+
+
+def section_info_panel(visit: Picture | None, prefix: str = "") -> str:
+    """Info panel: "Plan your Sunday visit", facts in two short columns beside a
+    photo. The same size and shape as the feature section, mirrored."""
+    visit_img = img_tag(visit, f"{prefix}images/", "The stage at KICC Romford, with the KICC logo on the lectern",
+                        "(min-width: 1000px) 560px, 100vw", "round-img visit-img") if visit else ""
+    return f"""
+<section class="section" id="visit" aria-labelledby="visit-title">
+  <div class="wrap visit-grid">
+    <div class="visit-text">
+      <h2 id="visit-title">Plan your Sunday visit</h2>
+      <dl class="facts">
+        <div><dt>When</dt><dd>Every Sunday, 11am to 1.30pm</dd></div>
+        <div><dt>Where</dt><dd>1A Carlisle Road, off Victoria Road, Romford RM1 2QP</dd></div>
+        <div><dt>By car</dt><dd>Free parking and disabled parking on site.</dd></div>
+        <div><dt>Access</dt><dd>Step free entry into the auditorium.</dd></div>
+        <div class="fact-wide"><dt>By train and bus</dt><dd>From Romford station, take the 496 towards Harold Wood station and get off at Albert Road, or walk in about 8 to 10 minutes.</dd></div>
+      </dl>
+      <a class="pill pill-navy" href="{CHURCH["maps"]}"{NEW_TAB}>Get directions {icon("arrow", 18)}{NEW_TAB_NOTE}</a>
+    </div>
+    <div class="visit-photo">{visit_img}</div>
+  </div>
+</section>"""
+
+
+def section_feature(theme: Theme | None, theme_pic: Picture | None, prefix: str = "") -> str:
+    """Feature: this month's theme, picture and passage side by side. Empty when there is no theme."""
+    if not theme:
+        return ""
+    f = theme.fields
+    title = f.get("title") or "This month's theme"
+    alt = f.get("image description") or f"The {month_label(theme.month)} theme graphic for KICC Romford"
+    pic_html = img_tag(theme_pic, f"{prefix}images/", alt, "(min-width: 1440px) 760px, (min-width: 1000px) 58vw, 100vw",
+                       "theme-img") if theme_pic else ""
+    quote = ""
+    if f.get("passage"):
+        ref = f.get("reference", "")
+        tr = f.get("translation", "")
+        cite = f"{ref} ({tr})" if ref and tr else (ref or tr)
+        quote = (f'<blockquote class="scripture scripture-dark"><p>{lines_br(f["passage"])}</p></blockquote>'
+                 f'<p class="cite-dark">{e(cite)}</p>')
+    enc = f'<p class="theme-enc">{e(f["encouragement"])}</p>' if f.get("encouragement") else ""
+    band_cls = "theme-band" if pic_html else "theme-band no-img"
+    return f"""
+<section class="section" aria-labelledby="theme-title">
+  <div class="band-panel band-navy {band_cls}">
+    {f'<div class="theme-pic">{pic_html}</div>' if pic_html else ''}
+    <div class="theme-text">
+      <p class="eyebrow-dark">This month's theme, {e(month_label(theme.month))}</p>
+      <h2 id="theme-title">{e(title)}</h2>
+      {quote}
+      {enc}
+    </div>
+  </div>
+</section>"""
+
+
+def section_verse(verse: dict | None, today: dt.date, theme: Theme | None,
+                  verse_pic: Picture | None, prefix: str = "") -> str:
+    """Verse of the day: a picture beside the verse, on white, the same shape as
+    the visit details. When the church lists daily verses in this month's theme
+    file, the verse comes from that list and the section names the theme."""
+    date_text = today.strftime("%A ") + str(today.day) + today.strftime(" %B")
+    if verse_pic:
+        pic_html = img_tag(verse_pic, f"{prefix}images/", "An open Bible", "(min-width: 1000px) 560px, 100vw",
+                           "round-img verse-img")
+    else:
+        pic_html = f'<div class="verse-placeholder" aria-hidden="true">{icon("book", 88)}</div>'
+    theme_line = ""
+    if verse and verse.get("from_theme") and theme and theme.fields.get("title"):
+        theme_line = f'<p class="verse-theme">Part of this month\'s theme, {e(theme.fields["title"])}</p>'
+    if verse:
+        cite = f'{verse["reference"]} ({verse["version"]})' if verse["version"] else verse["reference"]
+        body = f"""
+      <p class="eyebrow">Verse of the day, {e(date_text)}</p>
+      {theme_line}
+      <blockquote class="scripture"><p>{e(verse["text"])}</p></blockquote>
+      <p class="cite">{e(cite)}</p>
+      <p class="copyright">{e(verse["copyright"])}</p>
+      <a class="text-link" href="{CHURCH["bible_app"]}"{NEW_TAB}>Read more in the Bible App {icon("arrow", 18)}{NEW_TAB_NOTE}</a>"""
+    else:
+        body = f"""
+      <p class="eyebrow">Verse of the day, {e(date_text)}</p>
+      <h2 class="verse-heading">A verse for every day</h2>
+      <p class="section-lead">Read today's verse, and the whole Bible, free in the Bible App.</p>
+      <div class="actions"><a class="pill pill-navy" href="{CHURCH["bible_app"]}"{NEW_TAB}>Read today's verse {icon("arrow", 18)}{NEW_TAB_NOTE}</a></div>"""
+    return f"""
+<section class="section" aria-label="Verse of the day">
+  <div class="wrap verse-grid">
+    <div class="verse-pic">{pic_html}</div>
+    <div class="verse-text">{body}
+    </div>
+  </div>
+</section>"""
+
+
+def section_pastor_word(pastor: Picture | None, word: dict, prefix: str = "") -> str:
+    """Pastor's word: a short message from the pastor beside his photo.
+    The words come only from content/pastor.txt; without them a plain introduction shows."""
+    pastor_img = img_tag(pastor, f"{prefix}images/", "Pastor Bimbo Odunsi", "(min-width: 1000px) 400px, 80vw",
+                         "round-img") if pastor else ""
+    title = word.get("title") or "A word from our pastor"
+    signed = word.get("signed") or "Pastor Bimbo Odunsi"
+    if word.get("message"):
+        body = f"""
+      <blockquote class="pastor-quote">{paragraphs(word["message"])}</blockquote>
+      <p class="pastor-sign">{e(signed)}</p>
+      <p class="pastor-role">Pastor, KICC Romford</p>"""
+    else:
+        body = """
+      <p class="section-lead ink">KICC Romford is led by Pastor Bimbo Odunsi. We are part of Kingsway International Christian Centre.</p>
+      <p>We look forward to meeting you on Sunday.</p>"""
+    return f"""
+<section class="section" aria-labelledby="pastor-title">
+  <div class="wrap pastor-grid">
+    <div class="pastor-photo">{pastor_img}</div>
+    <div>
+      <p class="eyebrow">Pastor's word corner</p>
+      <h2 id="pastor-title">{e(title)}</h2>{body}
+    </div>
+  </div>
+</section>"""
+
+
+# ---------------------------------------------------------------- home page
+
+def build_home(settings: dict, photos: dict, theme: Theme | None, theme_pic: Picture | None,
+               pathways: list[Pathway], verse: dict | None, today: dt.date,
+               pastor_word: dict | None = None) -> str:
+    form_url = safe_url(settings.get("form link"), FORM_HOSTS)
+    youtube = safe_url(settings.get("youtube link"), YOUTUBE_HOSTS)
+    headline = settings.get("headline") or DEFAULTS["headline"]
+    lead = settings.get("lead") or DEFAULTS["lead"]
+
+    out = [head("New here? Welcome to KICC Romford",
+                "Planning a visit to KICC Romford? Sunday service runs 11am to 1.30pm at "
+                "1A Carlisle Road, Romford RM1 2QP, with free parking, step free entry and a children's service.",
+                "")]
+    out.append('<main id="main">')
+    out.append(section_hero(headline, lead, photos.get("church")))
+    out.append(section_card_panel(pathways))
+    out.append(section_three_columns(youtube))
+    out.append(section_feature(theme, theme_pic))
+    out.append(section_verse(verse, today, theme, photos.get("verse")))
+    out.append(section_info_panel(photos.get("visit")))
+    out.append(section_pastor_word(photos.get("pastor"), pastor_word or {}))
+    out.append("</main>")
+    out.append(connect_card(form_url))
+    out.append(footer())
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- pathway page
+
+def build_pathway(p: Pathway, pic: Picture | None, form_url: str | None) -> str:
+    f = p.fields
+    link = safe_url(f.get("button link")) or form_url
+    label = f.get("button label") or "Fill in the welcome form"
+    if link:
+        button = f'<a class="pill pill-navy" href="{e(link)}"{NEW_TAB}>{e(label)} {icon("arrow", 18)}{NEW_TAB_NOTE}</a>'
+    else:
+        button = f'<a class="pill pill-navy" href="mailto:{CHURCH["email"]}">{e(label)} {icon("arrow", 18)}</a>'
+    img_html = ""
+    if pic:
+        alt = f.get("image description") or f["title"]
+        img_html = img_tag(pic, "../../images/", alt, "(min-width: 760px) 720px, 100vw", "round-img wide-img")
+    out = [head(f'{f["title"]} | KICC Romford', f["intro"], "../../")]
+    out.append(f"""<main id="main">
+<section class="page-hero-wrap" aria-labelledby="page-title">
+  <div class="page-hero">
+    <div class="wrap">
+      <a class="back" href="../../index.html">Back to the welcome page</a>
+      <span class="card-icon on-navy">{icon(f.get("icon", "compass"), 28)}</span>
+      <h1 id="page-title">{e(f["title"])}</h1>
+      <p class="hero-lead">{e(f["intro"])}</p>
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="wrap reading">
+    {paragraphs(f["body"])}
+    {img_html}
+  </div>
+</section>
+<section class="section section-tight">
+  <div class="wrap reading">
+    <div class="panel next-step">
+      <h2>Your next step</h2>
+      <p>{e(f.get("next step") or "We would love to hear from you.")}</p>
+      {button}
+    </div>
+  </div>
+</section>
+</main>""")
+    out.append(connect_card(form_url))
+    out.append(footer())
+    return "\n".join(out)
+
+
+def build_404() -> str:
+    return "\n".join([head("Page not found | KICC Romford", "This page could not be found.", "/"),
+                      """<main id="main"><section class="section"><div class="wrap reading">
+<h1 class="h1-light">Page not found</h1>
+<p>Sorry, we could not find that page.</p>
+<a class="pill pill-navy" href="/">Go to the welcome page</a>
+</div></section></main>""", footer()])
+
+
+# ---------------------------------------------------------------- main
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--today", help="build as if today were YYYY-MM-DD (for testing)")
+    ap.add_argument("--out", default=str(DIST))
+    ap.add_argument("--content", default=str(CONTENT), help="content folder (tests use a sample one)")
+    args = ap.parse_args(argv)
+    today = (dt.date.fromisoformat(args.today) if args.today
+             else dt.datetime.now(LONDON).date())
+    out = Path(args.out)
+    content = Path(args.content)
+
+    if out.exists():
+        shutil.rmtree(out)
+    (out / "images").mkdir(parents=True)
+    shutil.copytree(ASSETS, out / "assets", ignore=shutil.ignore_patterns("library.css"))
+    (out / ".nojekyll").write_text("")
+
+    settings = parse_fields(read_text(content / "settings.txt"), SETTINGS_KEYS)
+
+    photos: dict[str, Picture | None] = {}
+    for name, width, aspect in PHOTO_SLOTS:
+        src = find_image(content / "photos", name)
+        photos[name] = process_image(src, out / "images", name, width, aspect) if src else None
+
+    theme = pick_theme(load_themes(content / "themes"), today)
+    theme_pic = process_image(theme.image, out / "images", f"theme-{theme.month}", 1920) \
+        if theme and theme.image else None
+
+    pathways = load_pathways(content / "pathways")
+    verse = fetch_verse(os.environ.get("YOUVERSION_APP_KEY"),
+                        settings.get("bible version") or DEFAULTS["bible version"], today,
+                        passage_id=theme_passage_for(theme, today))
+    pastor_word = load_pastor_word(content)
+
+    (out / "index.html").write_text(
+        build_home(settings, photos, theme, theme_pic, pathways, verse, today, pastor_word), encoding="utf-8")
+    form_url = safe_url(settings.get("form link"), FORM_HOSTS)
+    for p in pathways:
+        pic = process_image(p.image, out / "images", f"start-{p.slug}", 1440, 16 / 9) if p.image else None
+        page_dir = out / "start" / p.slug
+        page_dir.mkdir(parents=True)
+        (page_dir / "index.html").write_text(build_pathway(p, pic, form_url), encoding="utf-8")
+    (out / "404.html").write_text(build_404(), encoding="utf-8")
+
+    verse_state = "fallback" if not verse else ("theme" if verse["from_theme"] else "votd")
+    print(f"built {today.isoformat()}: theme={'yes' if theme else 'none'}, "
+          f"pathways={len(pathways)}, verse={verse_state}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

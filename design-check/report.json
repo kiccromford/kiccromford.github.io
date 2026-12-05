@@ -1,0 +1,65 @@
+{
+  "verdict": "PASS",
+  "failures": [],
+  "warnings": [
+    {
+      "level": "warn",
+      "check": "D15",
+      "page": "index.html",
+      "detail": "section headings start at 5 different left edges: 172px, 236px, 652px, 752px, 876px",
+      "widths": [
+        1440
+      ]
+    },
+    {
+      "level": "warn",
+      "check": "D15",
+      "page": "index.html",
+      "detail": "section headings start at 5 different left edges: 32px, 96px, 460px, 544px, 632px",
+      "widths": [
+        1024
+      ]
+    }
+  ],
+  "notes": [],
+  "styles": {
+    "font sizes": [
+      "14",
+      "15",
+      "16",
+      "18",
+      "22",
+      "24",
+      "26",
+      "32",
+      "40",
+      "48",
+      "96"
+    ],
+    "font families": [
+      "Inter",
+      "Montserrat"
+    ],
+    "text colours": [
+      "rgb(122, 90, 0)",
+      "rgb(15, 29, 58)",
+      "rgb(19, 40, 90)",
+      "rgb(195, 202, 216)",
+      "rgb(214, 176, 76)",
+      "rgb(243, 241, 234)",
+      "rgb(26, 36, 51)",
+      "rgb(74, 85, 104)"
+    ],
+    "blocked requests": 0
+  },
+  "pages": [
+    "index.html",
+    "404.html"
+  ],
+  "widths": [
+    390,
+    768,
+    1024,
+    1440
+  ]
+}

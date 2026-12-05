@@ -1,0 +1,15 @@
+# KICC Romford site settings.
+# Change the words after each colon, then click "Commit changes".
+# Lines starting with # are notes and are ignored.
+
+Headline: Welcome to church.
+Lead: See what a Sunday looks like, where we meet and how to get there. Then let us know you came, so we can say hello.
+
+# Paste the Microsoft Form link from the admin team (starts with https://forms.office.com/ or https://forms.cloud.microsoft/).
+Form link: https://forms.cloud.microsoft/e/qsMygTFXhp
+
+# The church YouTube live stream link (starts with https://www.youtube.com/).
+YouTube link: https://www.youtube.com/@KICCRomford/live
+
+# YouVersion Bible version number for the verse of the day. 113 is the NIV (UK spelling). 111 is the NIV.
+Bible version: 113

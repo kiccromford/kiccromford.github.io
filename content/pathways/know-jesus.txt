@@ -1,0 +1,14 @@
+# One "I want to" page. Fill in every line, then change Published to yes.
+# Optional photo: upload a picture named know-jesus.jpg into this folder.
+
+Published: no
+Order: 1
+Icon: heart
+Title: I want to know Jesus
+Line:
+Intro:
+Body:
+Next step:
+Button label:
+Button link:
+Image description:

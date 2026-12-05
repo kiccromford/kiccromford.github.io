@@ -1,0 +1,10 @@
+Published: yes
+Order: 3
+Icon: star
+Title: I want to serve
+Line: Sample line about joining a team
+Intro: Sample introduction.
+Body: Sample body.
+Next step: Sample next step.
+Button label: Join a team
+Button link: https://forms.office.com/r/SAMPLETEAM

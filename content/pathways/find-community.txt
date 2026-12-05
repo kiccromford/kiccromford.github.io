@@ -1,0 +1,14 @@
+# One "I want to" page. Fill in every line, then change Published to yes.
+# Optional photo: upload a picture named find-community.jpg into this folder.
+
+Published: no
+Order: 2
+Icon: people
+Title: I want to find community
+Line:
+Intro:
+Body:
+Next step:
+Button label:
+Button link:
+Image description:

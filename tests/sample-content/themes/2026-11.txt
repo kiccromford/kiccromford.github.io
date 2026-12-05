@@ -1,0 +1,5 @@
+Published: yes
+Title: Older sample theme
+Passage: Sample older passage.
+Reference: Psalm 1:1
+Translation: BSB

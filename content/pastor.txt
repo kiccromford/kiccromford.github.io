@@ -1,0 +1,9 @@
+# Pastor's word corner on the home page.
+# Type the pastor's own words after "Message:". It can run over several
+# lines; leave an empty line between paragraphs. Keep it short: three or four
+# sentences reads best. Until a message is added, the site shows a plain
+# introduction instead.
+
+Title: A word from our pastor
+Message:
+Signed: Pastor Bimbo Odunsi

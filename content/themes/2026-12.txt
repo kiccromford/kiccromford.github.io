@@ -1,0 +1,18 @@
+# December 2026 theme, taken from the church's theme graphic.
+Published: yes
+Title: Stepping into Possibilities
+Passage: Jesus looked at them and said, “With man this is impossible, but with God all things are possible.”
+Reference: Matthew 19:26
+Translation: NIV
+Encouragement:
+Image description: December 2026 theme graphic. The month of December: Stepping into Possibilities. A man walks towards a glowing doorway of light. Jesus looked at them and said, “With man this is impossible, but with God all things are possible.” Matthew 19:26 (NIV). With the KICC Romford logo.
+
+# Daily verses (optional): the verse of the day for each date this month,
+# chosen to match the theme. One line per day: the day number, a colon, then
+# the reference as you would write it. The site fetches the words in the
+# Bible version set in settings.txt. Days without a line use the Bible App's
+# own verse of the day. Example:
+#   1: Matthew 19:26
+#   2: Mark 9:23
+#   3: Philippians 4:13
+Daily verses:

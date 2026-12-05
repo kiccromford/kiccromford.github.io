@@ -1,0 +1,13 @@
+Published: yes
+Order: 1
+Icon: heart
+Title: I want to know Jesus
+Line: Sample line about starting a relationship with Jesus
+Intro: Sample introduction. The church writes the real text.
+Body: Sample first paragraph of the page.
+
+Sample second paragraph of the page.
+Next step: Sample sentence before the button.
+Button label: Talk to someone
+Button link:
+Image description:

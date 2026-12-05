@@ -1,0 +1,207 @@
+"""Tests for tools/build.py. Run with:  python3 -m unittest discover -s tests -v
+
+They cover the things that matter for safety and for the monthly switch:
+escaping of content (AC05), link checks, which theme shows, the verse of the
+day failing safely, and that the built site has no scripts.
+"""
+import datetime as dt
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import build  # noqa: E402
+
+SAMPLE = ROOT / "tests" / "sample-content"
+
+
+class ParseFields(unittest.TestCase):
+    def test_multiline_and_comments(self):
+        text = "# note\nTitle: Hello\nPassage: line one\nline two\n\nline three\nReference: John 3:16\n"
+        f = build.parse_fields(text, build.THEME_KEYS)
+        self.assertEqual(f["title"], "Hello")
+        self.assertEqual(f["passage"], "line one\nline two\n\nline three")
+        self.assertEqual(f["reference"], "John 3:16")
+
+    def test_colon_inside_passage_is_not_a_new_field(self):
+        f = build.parse_fields("Passage: Matthew 5:3 says\nBlessed: are the poor\n", build.THEME_KEYS)
+        self.assertIn("Blessed: are the poor", f["passage"])
+
+
+class Links(unittest.TestCase):
+    def test_only_https(self):
+        self.assertIsNone(build.safe_url("javascript:alert(1)"))
+        self.assertIsNone(build.safe_url("http://forms.office.com/x"))
+        self.assertIsNone(build.safe_url("https://user:pass@forms.office.com/x"))
+        self.assertEqual(build.safe_url("https://example.org/a"), "https://example.org/a")
+
+    def test_form_host_allow_list(self):
+        self.assertIsNone(build.safe_url("https://evil.example/forms.office.com", build.FORM_HOSTS))
+        self.assertIsNotNone(build.safe_url("https://forms.office.com/r/abc", build.FORM_HOSTS))
+        self.assertIsNotNone(build.safe_url("https://forms.cloud.microsoft/r/abc", build.FORM_HOSTS))
+
+
+class Escaping(unittest.TestCase):
+    def test_content_is_escaped(self):
+        hostile = '<script>alert(1)</script>"><img src=x onerror=alert(1)>'
+        settings = {"headline": hostile, "lead": hostile}
+        theme = build.Theme("2026-12", {"title": hostile, "passage": hostile, "reference": hostile,
+                                        "translation": "NIV", "encouragement": hostile})
+        verse = {"reference": hostile, "text": hostile, "version": hostile, "copyright": hostile}
+        page = build.build_home(settings, {}, theme, None, [], verse, dt.date(2026, 12, 4))
+        self.assertNotIn("<script", page)
+        self.assertNotIn("<img src=x", page)
+        self.assertIn("&lt;script&gt;", page)
+
+
+class ThemeChoice(unittest.TestCase):
+    def setUp(self):
+        self.themes = build.load_themes(SAMPLE / "themes")
+
+    def test_unpublished_is_ignored(self):
+        self.assertNotIn("2027-01", [t.month for t in self.themes])
+
+    def test_this_month(self):
+        self.assertEqual(build.pick_theme(self.themes, dt.date(2026, 12, 1)).month, "2026-12")
+
+    def test_falls_back_to_latest_earlier(self):
+        self.assertEqual(build.pick_theme(self.themes, dt.date(2027, 3, 1)).month, "2026-12")
+
+    def test_none_before_first(self):
+        self.assertIsNone(build.pick_theme(self.themes, dt.date(2026, 1, 1)))
+
+    def test_picture_only_theme_is_used(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "2027-02.jpg").write_bytes((SAMPLE / "themes" / "2026-12.jpg").read_bytes())
+            themes = build.load_themes(Path(d))
+            self.assertEqual([t.month for t in themes], ["2027-02"])
+
+
+class FakeResponse(io.BytesIO):
+    def __init__(self, data, status=200):
+        super().__init__(json.dumps(data).encode())
+        self.status = status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def fake_opener(responses):
+    def opener(req, timeout=10):
+        assert req.headers.get("X-yvp-app-key") == "KEY"
+        for fragment, data in responses.items():
+            if req.full_url.split("?")[0].endswith(fragment):
+                if isinstance(data, Exception):
+                    raise data
+                return FakeResponse(data)
+        raise AssertionError("unexpected url " + req.full_url)
+    return opener
+
+
+class Verse(unittest.TestCase):
+    good = {
+        "verse-of-the-days/338": {"day": 338, "passage_id": "JHN.3.16", "image_id": None},
+        "passages/JHN.3.16": {"id": "JHN.3.16", "content": "For God so loved <b>the world</b>", "reference": "John 3:16"},
+        "bibles/113": {"id": 113, "abbreviation": "NIVUK", "copyright": "\"Sample copyright\""},
+    }
+
+    def test_no_key_means_fallback(self):
+        self.assertIsNone(build.fetch_verse(None, "113", dt.date(2026, 12, 4)))
+
+    def test_good_response(self):
+        v = build.fetch_verse("KEY", "113", dt.date(2026, 12, 4), opener=fake_opener(self.good))
+        self.assertEqual(v["reference"], "John 3:16")
+        self.assertEqual(v["text"], "For God so loved the world")
+        self.assertEqual(v["version"], "NIVUK")
+        self.assertEqual(v["copyright"], "Sample copyright")
+
+    def test_network_error_means_fallback(self):
+        bad = dict(self.good)
+        bad["verse-of-the-days/338"] = OSError("down")
+        self.assertIsNone(build.fetch_verse("KEY", "113", dt.date(2026, 12, 4), opener=fake_opener(bad)))
+
+    def test_strange_passage_id_is_refused(self):
+        bad = dict(self.good)
+        bad["verse-of-the-days/338"] = {"day": 338, "passage_id": "../../admin"}
+        self.assertIsNone(build.fetch_verse("KEY", "113", dt.date(2026, 12, 4), opener=fake_opener(bad)))
+
+
+class CardPanel(unittest.TestCase):
+    def test_hidden_without_pathways(self):
+        self.assertEqual(build.section_card_panel([]), "")
+
+    def test_shown_with_a_pathway(self):
+        pw = build.Pathway("serve", {"title": "I want to serve", "line": "<b>x</b>"}, None)
+        html_out = build.section_card_panel([pw])
+        self.assertIn("I want to serve", html_out)
+        self.assertIn("I&#x27;m new here", html_out)
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", html_out)
+
+
+class DailyVerses(unittest.TestCase):
+    def test_references_become_usfm(self):
+        self.assertEqual(build.to_usfm("Matthew 19:26"), "MAT.19.26")
+        self.assertEqual(build.to_usfm("Phil 4:6-7"), "PHP.4.6-7")
+        self.assertEqual(build.to_usfm("1 Corinthians 13:4"), "1CO.13.4")
+        self.assertEqual(build.to_usfm("Psalm 23:1"), "PSA.23.1")
+
+    def test_bad_references_are_refused(self):
+        for bad in ("Mark 9", "Nothing 1:1", "John 3:16-2", "../../admin", "John 3:16; DROP"):
+            self.assertIsNone(build.to_usfm(bad), bad)
+
+    def test_list_is_read_by_day(self):
+        theme = build.Theme("2026-12", {"daily verses": "1: Matthew 19:26\n4: Mark 9:23\n40: John 3:16\nnonsense"})
+        self.assertEqual(build.daily_verses(theme), {1: "MAT.19.26", 4: "MRK.9.23"})
+        self.assertEqual(build.theme_passage_for(theme, dt.date(2026, 12, 4)), "MRK.9.23")
+        self.assertIsNone(build.theme_passage_for(theme, dt.date(2026, 12, 5)))
+        # an older theme still on show next month does not supply verses
+        self.assertIsNone(build.theme_passage_for(theme, dt.date(2027, 1, 4)))
+
+    def test_theme_verse_is_fetched_without_verse_of_the_day(self):
+        responses = {
+            "passages/MRK.9.23": {"id": "MRK.9.23", "content": "Everything is possible", "reference": "Mark 9:23"},
+            "bibles/113": {"id": 113, "abbreviation": "NIVUK", "copyright": "Sample"},
+        }
+        v = build.fetch_verse("KEY", "113", dt.date(2026, 12, 4), opener=fake_opener(responses),
+                              passage_id="MRK.9.23")
+        self.assertEqual(v["reference"], "Mark 9:23")
+        self.assertTrue(v["from_theme"])
+
+
+class PastorWord(unittest.TestCase):
+    def test_message_is_escaped(self):
+        out = build.section_pastor_word(None, {"message": "<script>x</script>", "signed": "<b>me</b>"})
+        self.assertNotIn("<script", out)
+        self.assertIn("&lt;b&gt;me&lt;/b&gt;", out)
+
+    def test_no_message_means_no_quote(self):
+        out = build.section_pastor_word(None, {})
+        self.assertNotIn("pastor-quote", out)
+        self.assertIn("Pastor Bimbo Odunsi", out)
+
+
+class WholeBuild(unittest.TestCase):
+    def test_build_has_no_scripts_and_hides_bad_links(self):
+        with tempfile.TemporaryDirectory() as d:
+            build.main(["--content", str(SAMPLE), "--out", d, "--today", "2026-12-04"])
+            pages = list(Path(d).rglob("*.html"))
+            self.assertGreaterEqual(len(pages), 5)
+            for p in pages:
+                text = p.read_text()
+                self.assertNotIn("<script", text, p)
+                self.assertNotIn("javascript:", text, p)
+            for img in (Path(d) / "images").glob("*.jpg"):
+                from PIL import Image
+                with Image.open(img) as im:
+                    self.assertFalse(im.getexif(), f"{img.name} still has EXIF data")
+
+
+if __name__ == "__main__":
+    unittest.main()

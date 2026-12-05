@@ -1,0 +1,9 @@
+/* Only used by the section library page (tools/build_library.py). Not part of the site. */
+.lib-intro { padding: 48px 0 24px; }
+.lib-toc { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
+.lib-toc a { font-family: var(--display); font-weight: 700; font-size: 15px; }
+.lib-label { margin: 56px 0 24px; padding: 20px 0; background: var(--card); border-top: 2px dashed var(--mist); border-bottom: 2px dashed var(--mist); }
+.lib-label p { margin: 0 0 4px; color: var(--slate); max-width: 80ch; }
+.lib-name { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--deep-navy) !important; }
+.lib-num { width: 36px; height: 36px; border-radius: 50%; background: var(--deep-navy); color: var(--ivory); display: grid; place-items: center; font-size: 16px; }
+.lib-label + .section, .lib-label + .connect-wrap { padding-top: 0; }

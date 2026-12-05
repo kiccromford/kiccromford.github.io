@@ -1,0 +1,10 @@
+Published: yes
+Order: 2
+Icon: people
+Title: I want to find community
+Line: Sample line about house fellowships
+Intro: Sample introduction.
+Body: Sample body.
+Next step: Sample next step.
+Button label: Find a group
+Button link: javascript:alert(1)
