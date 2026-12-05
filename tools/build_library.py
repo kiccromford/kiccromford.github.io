@@ -33,7 +33,7 @@ SECTIONS = [
      "For this month's theme, or any one big thing you want people to notice."),
     ("Verse of the day", "A picture beside the verse on white, the same shape as the visit details. The verse comes from the "
      "theme's daily list when there is one, and then names the theme. Shown here with sample words. The book "
-     "picture is a stand in until verse.jpg is added to content/photos.",
+     "picture is content/photos/verse.png.",
      "For the verse of the day. Without the YouVersion key it shows a Bible App button instead."),
     ("Info panel", "Practical facts in two short columns beside a photo. The same size as the feature, with the photo on the other side.",
      "For details people act on: times, address, travel, parking."),

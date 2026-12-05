@@ -725,7 +725,8 @@ def section_verse(verse: dict | None, today: dt.date, theme: Theme | None,
     file, the verse comes from that list and the section names the theme."""
     date_text = today.strftime("%A ") + str(today.day) + today.strftime(" %B")
     if verse_pic:
-        pic_html = img_tag(verse_pic, f"{prefix}images/", "An open Bible", "(min-width: 1000px) 560px, 100vw",
+        pic_html = img_tag(verse_pic, f"{prefix}images/",
+                           "An open Bible on a wooden table by a sunny window", "(min-width: 1000px) 560px, 100vw",
                            "round-img verse-img")
     else:
         pic_html = f'<div class="verse-placeholder" aria-hidden="true">{icon("book", 88)}</div>'

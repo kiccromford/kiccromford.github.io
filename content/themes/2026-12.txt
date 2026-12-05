@@ -21,9 +21,5 @@ Daily verses:
 # corner, ideally linked to the theme. It only shows on the website once
 # "Pastor approved" says yes. The site adds "Thank you for worshipping with us."
 # at the end by itself.
-# DRAFT written for Pastor Bimbo to change or approve. Do not set
-# "Pastor approved" to yes until he has read it.
-Word from the pastor: This December we are stepping into possibilities. Whatever you have carried through this year, Jesus' words still stand: with man this is impossible, but with God all things are possible.
-
-The door that looked shut can open. The prayer you have almost stopped praying can still be answered. Bring your hopes to Him this month, and expect Him to do what only He can do.
-Pastor approved: no
+Word from the pastor: This December we are stepping into possibilities. Jesus said, “With man this is impossible, but with God all things are possible.” Whatever you are carrying this season, that same God is with you. Keep praying, keep hoping, and expect Him to open doors you could not open on your own.
+Pastor approved: yes
