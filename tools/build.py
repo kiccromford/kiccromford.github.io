@@ -635,9 +635,8 @@ def connect_card(form_url: str | None) -> str:
 """
 
 
-def footer(bible_notice: str | None = None) -> str:
-    """Footer on every page. bible_notice is the Bible version's copyright line,
-    shown only on a page that quotes that version (the licence asks for it)."""
+def footer() -> str:
+    """Footer on every page."""
     year = dt.datetime.now(LONDON).year
     social = []
     if SITE.get("instagram"):
@@ -645,7 +644,6 @@ def footer(bible_notice: str | None = None) -> str:
     if SITE.get("facebook"):
         social.append(f'<a class="social" href="{e(SITE["facebook"])}"{NEW_TAB}>{icon("facebook", 20)} Facebook{NEW_TAB_NOTE}</a>')
     social_html = f'<p class="socials">{" ".join(social)}</p>' if social else ""
-    notice = f'<p class="bible-notice">{e(bible_notice)}</p>' if bible_notice else ""
     return f"""<footer class="foot">
   <div class="wrap foot-inner">
     <div>
@@ -659,7 +657,7 @@ def footer(bible_notice: str | None = None) -> str:
       {social_html}
     </div>
   </div>
-  <div class="wrap"><p class="copy">© {year} KICC Romford</p>{notice}</div>
+  <div class="wrap"><p class="copy">© {year} KICC Romford</p></div>
 </footer>
 </body>
 </html>
@@ -920,7 +918,7 @@ def build_home(settings: dict, photos: dict, theme: Theme | None, theme_pic: Pic
                                        pastor_message(theme, pastor_word or {})))
     out.append("</main>")
     out.append(connect_card(form_url))
-    out.append(footer(verse["copyright"] if verse and verse.get("copyright") else None))
+    out.append(footer())
     return "\n".join(out)
 
 

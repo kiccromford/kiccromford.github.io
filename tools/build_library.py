@@ -40,7 +40,7 @@ SECTIONS = [
     ("Pastor's word", "The pastor's photo in a circle beside a short message in his own words. It ends with a thank you, his name, then a line on who leads the church.",
      "For the pastor's word corner. The words come from content/pastor.txt. The sample text is a stand in."),
     ("Connect card and footer", "A navy card with the welcome form button, sitting over the top of the footer. "
-     "The footer holds the contact details, Instagram and Facebook links, the copyright line and, when a verse is shown, the Bible version's copyright notice.",
+     "The footer holds the contact details, Instagram and Facebook links and the copyright line.",
      "At the end of every page, always together."),
 ]
 
@@ -92,7 +92,7 @@ def main() -> int:
     if theme and theme.fields.get("passage"):
         sample_verse = {"reference": theme.fields.get("reference", ""), "text": theme.fields["passage"],
                         "version": theme.fields.get("translation", ""), "from_theme": True,
-                        "copyright": "The Bible version's copyright line from YouVersion appears here, at the foot of the page."}
+                        "copyright": ""}
     pastor_word = build.load_pastor_word(content)
     message = (theme.fields.get("word from the pastor") if theme else "") or pastor_word.get("message") \
         or "The pastor's own message appears here, in his words. Three or four sentences reads best."
@@ -126,7 +126,7 @@ def main() -> int:
         out.append(label(i, name, what, when))
         out.append(html_part)
     out.append("</main>")
-    out.append(build.footer(sample_verse["copyright"] if sample_verse else None))
+    out.append(build.footer())
     (OUT / "index.html").write_text("\n".join(out), encoding="utf-8")
     print(f"section library written to {OUT.relative_to(build.ROOT)}/index.html")
     return 0

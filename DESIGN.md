@@ -90,17 +90,17 @@ Two families, both self hosted with their SIL Open Font Licence files: **Montser
 
 | Role | Font | Weight | Phone / desktop | Line height |
 | --- | --- | --- | --- | --- |
-| h1 (opening) | Montserrat | 800 | 48px / 96px | 1 |
-| h1 (pathway pages) | Montserrat | 800 | 40px / 64px | 1.05 |
-| h2 | Montserrat | 800 | 32px / 40px | 1.1 |
-| h3 and card titles | Montserrat | 800 | 22px / 24px | 1.2 |
-| Lead | Inter | 400 | 18px | 1.6 |
+| h1 (opening) | Montserrat | 800 | 44px / 56px / 72px | 1.02 |
+| h1 (pathway pages) | Montserrat | 800 | 36px / 56px | 1.05 |
+| h2, every section heading | Montserrat | 800 | 28px / 30px / 34px | 1.15 |
+| h3 and card titles | Montserrat | 800 | 20px / 21px | 1.25 |
+| Bible passages (theme and verse of the day) | Inter | 400 | 19px / 20px | 1.55 |
+| Intro lines and the pastor's word | Inter | 400 | 17px / 18px | 1.6 |
 | Body | Inter | 400 | 16px | 1.6 |
-| Small and labels | Inter | 400 or 600 | 14px | 1.4 to 1.55 |
-| Scripture | Inter | 400 | 22px / 26px | 1.5 |
 | Buttons and text links | Montserrat | 700 | 15px | 1.2 |
+| Labels, references, small print | Inter | 400 or 600 | 14px | 1.4 to 1.55 |
 
-Desktop sizes start at 1000px wide. The big gap between the 96px headline and the 15px buttons is deliberate: it is what makes the headline land.
+Sizes are phone / tablet (700px) / desktop (1000px). They live as custom properties (--fs-display, --fs-h2, --fs-h3, --fs-scripture, --fs-lead) at the top of site.css, so every section uses the same scale. Reviewed on 5 December 2026: the headline came down from 96px to 72px and Bible passages from 26px to 20px so no section shouts over the others.
 
 ## Space and shape
 Measured from the Crossing Church homepage on 4 December 2026 (computed styles at 1440px and 375px wide) and adapted. Ideas and proportions only; no code, colours or copy were taken.

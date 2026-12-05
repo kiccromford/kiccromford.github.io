@@ -205,9 +205,8 @@ class Footer(unittest.TestCase):
         self.assertIn("KICC Romford</p>", out)
         build.SITE.update({"instagram": None, "facebook": None})
 
-    def test_bible_notice_is_escaped(self):
-        out = build.footer("<script>x</script>")
-        self.assertNotIn("<script", out)
+    def test_no_bible_copyright_in_footer(self):
+        self.assertNotIn("bible-notice", build.footer())
 
 
 class SundayWords(unittest.TestCase):
