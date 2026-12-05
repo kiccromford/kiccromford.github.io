@@ -1,5 +1,6 @@
 # Approved exceptions for the Secrets scan. Each line is one exact finding, not a pattern.
 # F1 in secure-build/reviews/2026-12-05-site-editor-and-pillow.md: the name of an error message
-# (strKey:`slug_i18n_ineffective`) in the Sveltia CMS file, not a key.
+# in the Sveltia CMS file that matches the generic api key pattern. It is not a key.
 16719402069358888e93785e3c00ade2b27165e2:sveltia-cms.js:generic-api-key:525
 756d2837ff63c9f8564b571e2d7d5f0b38eb0cc5:design/section-library/assets/admin/sveltia-cms.js:generic-api-key:525
+79a6f1765558a1fb46f44228f8c87521212dbe8a:.gitleaksignore.txt:generic-api-key:3
