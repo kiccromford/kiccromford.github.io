@@ -17,3 +17,9 @@ Facebook link: https://www.facebook.com/kicc.romford/
 
 # YouVersion Bible version number for the verse of the day. 113 is the NIV (UK spelling). 111 is the NIV.
 Bible version: 113
+
+# Site editor (kiccromford.github.io/admin). See the setup guide before filling these in.
+# GitHub repository: the organisation name, a slash, then the repository name.
+GitHub repository: kiccromford/kiccromford.github.io
+# Editor sign in helper: the address of the church's Cloudflare Worker, ending .workers.dev
+Editor sign in helper:
