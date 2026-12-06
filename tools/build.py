@@ -969,6 +969,35 @@ def build_pathway(p: Pathway, pic: Picture | None, form_url: str | None) -> str:
     return "\n".join(out)
 
 
+SHORT_LINK = "welcome"   # kiccromford.github.io/welcome forwards to the welcome form
+
+
+def forward_page(form_url: str) -> str:
+    """A tiny page that sends people straight on to the welcome form.
+
+    No script: a meta refresh does the forwarding and a plain link is there if a
+    browser blocks it. The address comes only from settings.txt and must already
+    have passed the form host allow list, so this page cannot be pointed anywhere else.
+    """
+    url = e(form_url)
+    return f"""<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url={url}">
+<title>Welcome to KICC Romford</title>
+</head>
+<body>
+<p>Taking you to the KICC Romford welcome form. If nothing happens, <a href="{url}">open the welcome form</a>.</p>
+</body>
+</html>
+"""
+
+
 def build_404() -> str:
     return "\n".join([head("Page not found | KICC Romford", "This page could not be found.", "/"),
                       """<main id="main"><section class="section"><div class="wrap reading">
@@ -1193,6 +1222,9 @@ def main(argv: list[str] | None = None) -> int:
         page_dir = out / "start" / p.slug
         page_dir.mkdir(parents=True)
         (page_dir / "index.html").write_text(build_pathway(p, pic, form_url), encoding="utf-8")
+    if form_url:
+        (out / SHORT_LINK).mkdir()
+        (out / SHORT_LINK / "index.html").write_text(forward_page(form_url), encoding="utf-8")
     (out / "404.html").write_text(build_404(), encoding="utf-8")
     editor_ready = build_editor(settings, out)
 

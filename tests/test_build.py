@@ -299,6 +299,32 @@ class Editor(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
 
 
+class ShortLink(unittest.TestCase):
+    def test_welcome_page_forwards_to_the_form_without_script(self):
+        with tempfile.TemporaryDirectory() as d:
+            build.main(["--content", str(SAMPLE), "--out", d, "--today", "2026-12-04"])
+            page = (Path(d) / "welcome" / "index.html").read_text()
+            self.assertIn('http-equiv="refresh" content="0; url=https://forms.office.com/r/SAMPLE"', page)
+            self.assertIn('<a href="https://forms.office.com/r/SAMPLE">', page)
+            self.assertIn('name="robots" content="noindex"', page)
+            self.assertNotIn("<script", page)
+
+    def test_no_page_when_the_form_link_is_missing_or_not_allowed(self):
+        with tempfile.TemporaryDirectory() as d:
+            content = Path(d) / "content"
+            import shutil
+            shutil.copytree(SAMPLE, content)
+            settings = content / "settings.txt"
+            settings.write_text(settings.read_text().replace(
+                "https://forms.office.com/r/SAMPLE", "https://evil.example/forms.office.com"))
+            build.main(["--content", str(content), "--out", str(Path(d) / "out"), "--today", "2026-12-04"])
+            self.assertFalse((Path(d) / "out" / "welcome").exists())
+
+    def test_link_is_escaped(self):
+        page = build.forward_page('https://forms.office.com/r/a"><script>')
+        self.assertNotIn('"><script>', page)
+
+
 class WholeBuild(unittest.TestCase):
     def test_build_has_no_scripts_and_hides_bad_links(self):
         with tempfile.TemporaryDirectory() as d:
