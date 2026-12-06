@@ -1,9 +1,11 @@
 /* Only used by the section library page (tools/build_library.py). Not part of the site. */
-.lib-intro { padding: 48px 0 24px; }
-.lib-toc { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
-.lib-toc a { font-family: var(--display); font-weight: 700; font-size: 15px; }
-.lib-label { margin: 56px 0 24px; padding: 20px 0; background: var(--card); border-top: 2px dashed var(--mist); border-bottom: 2px dashed var(--mist); }
-.lib-label p { margin: 0 0 4px; color: var(--slate); max-width: 80ch; }
-.lib-name { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--deep-navy) !important; }
-.lib-num { width: 36px; height: 36px; border-radius: 50%; background: var(--deep-navy); color: var(--ivory); display: grid; place-items: center; font-size: 16px; }
-.lib-label + .section, .lib-label + .connect-wrap { padding-top: 0; }
+.lib-intro { margin: var(--frame) var(--frame) 0; padding: 128px 0 48px; border-radius: var(--radius); background: var(--ambient-dark); color: var(--on-dark); }
+.lib-intro h1 { color: var(--on-dark); font-size: var(--fs-h2); line-height: 1.04; letter-spacing: -.035em; margin-bottom: 16px; }
+.lib-intro p { color: var(--on-dark-muted); max-width: 70ch; margin-bottom: 8px; }
+.lib-toc { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 16px 0 0; padding: 0; list-style: none; }
+.lib-toc a { font-family: var(--display); font-weight: 700; font-size: 15px; color: var(--on-dark); }
+.lib-label { margin: 56px 0 24px; padding: 20px 0; background: var(--tint); border-top: 2px dashed var(--line); border-bottom: 2px dashed var(--line); }
+.lib-label p { margin: 0 0 4px; color: var(--muted); max-width: 80ch; }
+.lib-name { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-weight: 700; font-size: 22px; color: var(--brand-dark) !important; }
+.lib-num { width: 36px; height: 36px; border-radius: 50%; background: var(--brand-dark); color: var(--on-dark); display: grid; place-items: center; font-size: 16px; }
+.lib-label + .section { padding-top: 0; }

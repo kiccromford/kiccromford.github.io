@@ -358,8 +358,8 @@ def month_label(month: str) -> str:
 
 # name, largest width, shape (width / height)
 PHOTO_SLOTS = (("church", 2000, 16 / 9), ("visit", 1200, 16 / 9), ("pastor", 800, 1),
-               ("verse", 1600, 16 / 9))
-LOGO_MAX_HEIGHT = 160
+               ("verse", 1600, 16 / 9), ("online", 1600, 16 / 9))
+LOGO_MAX_HEIGHT = 112   # shown at 52px tall, so this is sharp on high density screens
 
 
 def process_logo(src: Path, out_dir: Path) -> tuple[str, int, int]:
@@ -565,6 +565,11 @@ ICONS = {
     "building": '<path d="M4 20V9l8-5 8 5v11"/><path d="M10 20v-5h4v5M3 20h18"/>',
     "screen": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M10 8l4 2-4 2z M8 20h8"/>',
     "child": '<circle cx="12" cy="6" r="2.5"/><path d="M8 12l4-2 4 2M12 10v5M9 21l3-6 3 6"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "pin": '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    "pause": '<path d="M9 6v12M15 6v12"/>',
+    "play": '<path d="M8 5.5v13l11-6.5z"/>',
+    "external": '<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
     "instagram": '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/>'
                  '<circle cx="17.3" cy="6.7" r="0.8" fill="currentColor" stroke="none"/>',
     "facebook": '<path d="M14.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5H17.6V4.4c-.3 0-1.2-.1-2.3-.1'
@@ -585,10 +590,17 @@ NEW_TAB = ' target="_blank" rel="noopener noreferrer"'
 NEW_TAB_NOTE = '<span class="sr-only"> (opens in a new tab)</span>'
 
 
+NAV_LINKS = (("#sunday", "Sundays"), ("#theme", "This month"), ("#visit", "Visit"), ("#pastor", "Pastor's word"))
+
+
 def head(title: str, description: str, prefix: str) -> str:
+    """Page head and header. The header sits over the dark band every page opens with.
+    The phone menu is a details element, so it opens and closes without a script."""
     logo = SITE.get("logo")
     logo_img = (f'<img class="logo" src="{prefix}images/{logo[0]}" width="{logo[1]}" height="{logo[2]}" alt="">'
                 if logo else "")
+    home = f"{prefix}index.html"
+    links = "".join(f'<li><a href="{home}{h}">{e(label)}</a></li>' for h, label in NAV_LINKS)
     return f"""<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -596,39 +608,55 @@ def head(title: str, description: str, prefix: str) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#0b1630">
 <title>{e(title)}</title>
 <meta name="description" content="{e(description)}">
-<link rel="preload" href="{prefix}assets/fonts/montserrat-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{prefix}assets/fonts/montserrat-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{prefix}assets/css/site.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <div class="wrap top-inner">
-    <a class="wordmark" href="{prefix}index.html">{logo_img}<span>KICC Romford</span></a>
-    <a class="pill pill-navy pill-sm" href="{prefix}index.html#visit">Plan your visit</a>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="nav-logo" href="{home}">{logo_img}<span class="{'sr-only' if logo_img else 'nav-word'}">KICC Romford</span></a>
+    <nav class="nav-links" aria-label="Main"><ul>{links}</ul></nav>
+    <a class="btn btn-gold btn-sm nav-cta" href="{home}#tell-us">Tell us you visited</a>
+    <details class="nav-menu">
+      <summary><span class="nav-menu-icon" aria-hidden="true"></span><span class="sr-only">Menu</span></summary>
+      <nav class="nav-menu-panel" aria-label="Main, phone"><ul>{links}<li><a href="{home}#tell-us">Tell us you visited</a></li></ul></nav>
+    </details>
   </div>
 </header>
 """
 
 
+def button(href: str, label: str, external: bool = False, small: bool = False, ic: str = "arrow") -> str:
+    """Every action on the site is a gold button. Outside links open in a new tab and say so."""
+    ext = NEW_TAB if external else ""
+    note = NEW_TAB_NOTE if external else ""
+    size = " btn-sm" if small else ""
+    return f'<a class="btn btn-gold{size}" href="{e(href)}"{ext}>{e(label)} {icon(ic, 18)}{note}</a>'
+
+
 def connect_card(form_url: str | None) -> str:
+    """Closing call to action: tell us you visited, on a deep navy stage with a soft glow."""
     if form_url:
-        button = (f'<a class="pill pill-gold" href="{e(form_url)}"{NEW_TAB}>Fill in the welcome form '
-                  f'{icon("arrow", 18)}{NEW_TAB_NOTE}</a>')
+        action = button(form_url, "Fill in the welcome form", external=True, ic="external")
     else:
-        button = (f'<a class="pill pill-gold" href="mailto:{CHURCH["email"]}">Email us to say hello '
-                  f'{icon("arrow", 18)}</a>')
+        action = button(f"mailto:{CHURCH['email']}", "Email us to say hello")
     return f"""
-<section class="connect-wrap" id="tell-us" aria-labelledby="connect-title">
+<section class="section cta-wrap" id="tell-us" aria-labelledby="connect-title">
   <div class="wrap">
-    <div class="connect">
-      <p class="eyebrow">New here?</p>
-      <h2 id="connect-title">Tell us you visited</h2>
-      <p class="connect-lead">It takes about two minutes, and one form covers your whole family or group. We ask for your name, a mobile number and how you would like us to get in touch. Everything else is optional.</p>
-      <p>Someone from our welcome team will be in touch within 48 hours. Only the KICC Romford welcome and pastoral team see your answers.</p>
-      <div class="actions">{button}</div>
-      <p class="small">Read how we use your details in the <a href="{CHURCH["privacy"]}"{NEW_TAB}>KICC privacy policy{NEW_TAB_NOTE}</a>.</p>
+    <div class="cta reveal">
+      <div class="cta-glow" aria-hidden="true"></div>
+      <div class="cta-text">
+        <p class="eyebrow eyebrow-gold">New here?</p>
+        <h2 id="connect-title">Tell us you visited</h2>
+        <p class="cta-lead">It takes about two minutes, and one form covers your whole family or group. We ask for your name, a mobile number and how you would like us to get in touch. Everything else is optional.</p>
+        <p class="cta-note">Someone from our welcome team will be in touch within 48 hours. Only the KICC Romford welcome and pastoral team see your answers.</p>
+        <div class="actions">{action}</div>
+        <p class="cta-privacy">Read how we use your details in the <a href="{CHURCH["privacy"]}"{NEW_TAB}>KICC privacy policy{NEW_TAB_NOTE}</a>.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -668,184 +696,304 @@ def footer() -> str:
 # Each section is its own function so the home page and the section library
 # (tools/build_library.py) use exactly the same markup. Names match DESIGN.md.
 
-def section_hero(headline: str, lead: str, church: Picture | None, prefix: str = "") -> str:
-    """Hero: the opening screen."""
+def next_sunday(today: dt.date) -> dt.date:
+    """The Sunday of the next service: today if it is Sunday. The site is rebuilt
+    every night, so the date on the page moves on by itself."""
+    return today + dt.timedelta(days=(6 - today.weekday()) % 7)
+
+
+def day_label(day: dt.date) -> str:
+    return day.strftime("%A ") + str(day.day) + day.strftime(" %B")
+
+
+def section_hero(headline: str, lead: str, church: Picture | None, prefix: str = "",
+                 today: dt.date | None = None) -> str:
+    """Hero: the opening screen. The hall photo fills a rounded frame under a side
+    shade; the words sit low on the left and the next service card on the right."""
     hero_img = img_tag(church, f"{prefix}images/",
                        "The main hall at KICC Romford, set out with rows of white chairs facing the stage",
-                       "(min-width: 1440px) 1368px, 100vw", "hero-img", lazy=False) if church else ""
+                       "100vw", "hero-img", lazy=False) if church else ""
+    when = day_label(next_sunday(today or dt.datetime.now(LONDON).date()))
     return f"""
 <section class="hero-wrap" aria-labelledby="hero-title">
   <div class="hero">
-    {hero_img}
-    <div class="hero-shade"></div>
-    <div class="hero-text">
-      <p class="hero-eyebrow">First time guest at KICC Romford?</p>
-      <h1 id="hero-title">{e(headline)}</h1>
-      <p class="hero-lead">{e(lead)}</p>
-      <p class="hero-time">{e(CHURCH["time"])}</p>
-      <div class="actions center">
-        <a class="pill pill-gold" href="#visit">Plan your visit {icon("arrow", 18)}</a>
-        <a class="pill pill-outline" href="#tell-us">Tell us you visited</a>
+    <div class="hero-media">{hero_img}</div>
+    <div class="wrap hero-inner">
+      <div class="hero-text">
+        <p class="hero-eyebrow">First time guest at KICC Romford?</p>
+        <h1 id="hero-title">{e(headline)}</h1>
+        <p class="hero-lead">{e(lead)}</p>
+        <p class="hero-time">{icon("clock", 18)} {e(CHURCH["time"])}</p>
+        <div class="actions">
+          {button("#visit", "Plan your visit")}
+          {button("#tell-us", "Tell us you visited")}
+        </div>
       </div>
+      <aside class="next-service" aria-label="Next service">
+        <p class="next-label"><span class="dot" aria-hidden="true"></span>Next service</p>
+        <p class="next-when">{e(when)}</p>
+        <p class="next-line">{icon("clock", 16)} 11am to 1.30pm</p>
+        <p class="next-line">{icon("pin", 16)} 1A Carlisle Road, Romford</p>
+      </aside>
+    </div>
+  </div>
+</section>"""
+
+
+STRIP_FACTS = ("Every Sunday, 11am to 1.30pm", "Free parking on site", "Step free entry",
+               "Children's services for ages 3 to 17", "Live on YouTube",
+               "Part of Kingsway International Christian Centre")
+
+
+def section_fact_strip() -> str:
+    """A slow moving strip of facts that are already on the page. Two identical
+    groups slide by half the track so the loop is seamless; the copy is hidden from
+    screen readers. A checkbox pauses it without a script, it also stops on hover
+    and keyboard focus, and it stands still for anyone who asks for less motion."""
+    items = "".join(f'<li><span class="star" aria-hidden="true"></span>{e(f)}</li>' for f in STRIP_FACTS)
+    return f"""
+<section class="strip" aria-label="At a glance">
+  <input class="strip-toggle sr-only" type="checkbox" id="strip-pause">
+  <label class="strip-pause" for="strip-pause"><span class="when-on">{icon("pause", 16)}</span><span class="when-off">{icon("play", 16)}</span><span class="sr-only">Pause the moving strip</span></label>
+  <div class="strip-viewport">
+    <div class="strip-track">
+      <ul class="strip-group">{items}</ul>
+      <ul class="strip-group strip-copy" aria-hidden="true">{items}</ul>
     </div>
   </div>
 </section>"""
 
 
 def section_card_panel(pathways: list[Pathway]) -> str:
-    """Card panel: "Where would you like to start?" as tall white cards on a stone panel.
-    Shown only when at least one pathway is published, because a single card
-    would only repeat the "Plan your visit" button."""
+    """Card panel: "Where would you like to start?". Shown only when at least one
+    pathway is published, because a single card would only repeat "Plan your visit"."""
     if not pathways:
         return ""
     cards = [("#visit", "compass", "I'm new here", "Times, directions, parking and what happens for children.")]
     cards += [(f"start/{p.slug}/index.html", p.fields.get("icon", "compass"), p.fields["title"],
                p.fields["line"]) for p in pathways]
     card_html = "\n".join(f"""
-        <li><a class="card" href="{e(href)}">
+        <li><a class="card card-link" href="{e(href)}">
           <span class="card-icon">{icon(ic, 28)}</span>
           <span class="card-title">{e(title)}</span>
           <span class="card-line">{e(line)}</span>
           <span class="card-more">Find out more {icon("arrow", 18)}</span>
         </a></li>""" for href, ic, title, line in cards)
     return f"""
-<section class="section" aria-labelledby="start-title">
-  <div class="band-panel">
-    <div class="wrap">
-      <h2 id="start-title">Where would you like to start?</h2>
-      <ul class="card-grid" role="list">{card_html}
-      </ul>
-    </div>
-  </div>
-</section>"""
-
-
-def section_three_columns(youtube: str | None) -> str:
-    """Three columns: "Join us on Sunday"."""
-    if youtube:
-        online_link = f'<a class="text-link" href="{e(youtube)}"{NEW_TAB}>Watch our live service {icon("arrow", 18)}{NEW_TAB_NOTE}</a>'
-        online_text = "Can't make it in person? Watch the Sunday service live on our YouTube channel."
-    else:
-        online_link = f'<a class="text-link" href="mailto:{CHURCH["email"]}">Ask us for the link {icon("arrow", 18)}</a>'
-        online_text = "Can't make it in person? Email us and we will send you the link to join online."
-    return f"""
-<section class="section" aria-labelledby="join-title">
+<section class="section section-tight" aria-labelledby="start-title">
   <div class="wrap">
-    <h2 id="join-title" class="center-text">Join us on Sunday</h2>
-    <p class="section-lead center-text">Whether you come in person or join online, you are welcome.</p>
-    <div class="cols">
-      <div class="col">
-        <span class="col-icon">{icon("building", 28)}</span>
-        <h3>In person</h3>
-        <p>Every Sunday, 11am to 1.30pm, at 1A Carlisle Road, Romford.</p>
-        <a class="text-link" href="#visit">Plan your visit {icon("arrow", 18)}</a>
-      </div>
-      <div class="col">
-        <span class="col-icon">{icon("screen", 28)}</span>
-        <h3>Online</h3>
-        <p>{online_text}</p>
-        {online_link}
-      </div>
-      <div class="col">
-        <span class="col-icon">{icon("child", 28)}</span>
-        <h3>Children</h3>
-        <p>Our children's service runs at the same time as the main service.</p>
-        <a class="text-link" href="#visit">What to expect {icon("arrow", 18)}</a>
-      </div>
+    <h2 id="start-title" class="h2 section-title">Where would you like to start?</h2>
+    <ul class="card-grid reveal" role="list">{card_html}
+    </ul>
+  </div>
+</section>"""
+
+
+def verse_card(verse: dict | None, today: dt.date, theme: Theme | None,
+               verse_pic: Picture | None, prefix: str = "") -> str:
+    """Verse of the day as the wide card of the second row. The verse comes from the
+    theme's daily list when there is one, otherwise YouVersion's verse of the day;
+    without either, a button to the Bible App."""
+    if verse_pic:
+        pic_html = img_tag(verse_pic, f"{prefix}images/", "An open Bible on a wooden table by a sunny window",
+                           "(min-width: 1000px) 640px, 100vw")
+    else:
+        pic_html = f'<div class="verse-placeholder" aria-hidden="true">{icon("book", 72)}</div>'
+    date_text = day_label(today)
+    if verse:
+        theme_line = ""
+        if verse.get("from_theme") and theme and theme.fields.get("title"):
+            theme_line = f'<p class="verse-theme">Part of this month\'s theme, {e(theme.fields["title"])}</p>'
+        cite = f'{verse["reference"]} ({verse["version"]})' if verse["version"] else verse["reference"]
+        body = f"""
+        <p class="eyebrow">Verse of the day, {e(date_text)}</p>
+        {theme_line}
+        <blockquote class="verse-quote"><p>{e(verse["text"])}</p></blockquote>
+        <p class="cite">{e(cite)}</p>"""
+    else:
+        body = f"""
+        <p class="eyebrow">Verse of the day, {e(date_text)}</p>
+        <h3 class="h3">A verse for every day</h3>
+        <p>Read today's verse, and the whole Bible, free in the Bible App.</p>
+        <div>{button(CHURCH["bible_app"], "Read today's verse", external=True, small=True, ic="external")}</div>"""
+    return f"""
+      <article class="card card-wide card-split card-verse" aria-label="Verse of the day">
+        <div class="card-split-img">{pic_html}</div>
+        <div class="card-split-text">{body}
+        </div>
+      </article>"""
+
+
+def section_three_columns(youtube: str | None, visit: Picture | None = None, online: Picture | None = None,
+                          verse: dict | None = None, today: dt.date | None = None,
+                          theme: Theme | None = None, verse_pic: Picture | None = None,
+                          prefix: str = "") -> str:
+    """Join us on Sunday: four cards in two rows. In person (wide, with the stage
+    photo) and Online (narrow, the livestream picture behind it), then Children
+    (narrow) and the verse of the day (wide)."""
+    today = today or dt.datetime.now(LONDON).date()
+    visit_img = img_tag(visit, f"{prefix}images/", "The stage at KICC Romford, with the KICC logo on the lectern",
+                        "(min-width: 1000px) 640px, 100vw") if visit else ""
+    online_img = img_tag(online, f"{prefix}images/",
+                         "A laptop and a phone on a dark desk, both showing the Sunday service live stream",
+                         "(min-width: 1000px) 480px, 100vw", "online-img") if online else ""
+    if youtube:
+        online_text = "Can't make it in person? Watch the Sunday service live on our YouTube channel."
+        online_action = button(youtube, "Watch our live service", external=True, small=True, ic="external")
+    else:
+        online_text = "Can't make it in person? Email us and we will send you the link to join online."
+        online_action = button(f"mailto:{CHURCH['email']}", "Ask us for the link", small=True)
+    return f"""
+<section class="section" id="sunday" aria-labelledby="join-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <h2 id="join-title" class="h2">Join us on Sunday</h2>
+      <p class="lead">Whether you come in person or join online, you are welcome.</p>
+    </div>
+    <div class="bento reveal">
+      <article class="card card-wide card-split card-tinted">
+        <div class="card-split-text">
+          <h3 class="h3">In person</h3>
+          <p>Every Sunday, 11am to 1.30pm, at 1A Carlisle Road, Romford.</p>
+          <div>{button("#visit", "Plan your visit", small=True)}</div>
+        </div>
+        <div class="card-split-img">{visit_img}</div>
+      </article>
+      <article class="card card-online{'' if online_img else ' no-img'}">
+        {online_img}
+        <div class="online-text">
+          <p class="eyebrow eyebrow-gold">Live every Sunday at 11am</p>
+          <h3 class="h3">Online</h3>
+          <p>{online_text}</p>
+          <div>{online_action}</div>
+        </div>
+      </article>
+      <article class="card">
+        <h3 class="h3">Children</h3>
+        <p>Our children's services for ages 3 to 17 run at the same time as the main service.</p>
+        <div>{button("#children", "What to expect", small=True)}</div>
+      </article>
+      {verse_card(verse, today, theme, verse_pic, prefix)}
     </div>
   </div>
 </section>"""
 
 
-def section_info_panel(visit: Picture | None, prefix: str = "") -> str:
-    """Info panel: "Plan your Sunday visit", facts in two short columns beside a
-    photo. The same size and shape as the feature section, mirrored."""
-    visit_img = img_tag(visit, f"{prefix}images/", "The stage at KICC Romford, with the KICC logo on the lectern",
-                        "(min-width: 1000px) 560px, 100vw", "round-img visit-img") if visit else ""
+# From the church, 6 December 2026.
+CHILDREN_GROUPS = (
+    ("Two classes", "Preteen classes", "Two preteen classes, taught at the same time as the main service."),
+    ("One class", "Teenage class", "A class for teenagers, at the same time as the main service."),
+    ("Over 18s", "KICC Royals", "Our group for over 18s, organising programmes for young adults."),
+)
+
+
+def section_children() -> str:
+    """Children and young people: what "What to expect" points to."""
+    cards = "".join(f"""
+      <article class="card card-tinted group-card">
+        <p class="group-detail"><span class="star" aria-hidden="true"></span>{e(detail)}</p>
+        <h3 class="h3">{e(title)}</h3>
+        <p>{e(text)}</p>
+      </article>""" for detail, title, text in CHILDREN_GROUPS)
     return f"""
-<section class="section" id="visit" aria-labelledby="visit-title">
-  <div class="wrap visit-grid">
-    <div class="visit-text">
-      <h2 id="visit-title">Plan your Sunday visit</h2>
-      <dl class="facts">
-        <div><dt>When</dt><dd>Every Sunday, 11am to 1.30pm</dd></div>
-        <div><dt>Where</dt><dd>1A Carlisle Road, off Victoria Road, Romford RM1 2QP</dd></div>
-        <div><dt>By car</dt><dd>Free parking and disabled parking on site.</dd></div>
-        <div><dt>Access</dt><dd>Step free entry into the auditorium.</dd></div>
-        <div class="fact-wide"><dt>By train and bus</dt><dd>From Romford station, take the 496 towards Harold Wood station and get off at Albert Road, or walk in about 8 to 10 minutes.</dd></div>
-      </dl>
-      <a class="pill pill-navy" href="{CHURCH["maps"]}"{NEW_TAB}>Get directions {icon("arrow", 18)}{NEW_TAB_NOTE}</a>
+<section class="section section-tight" id="children" aria-labelledby="children-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="eyebrow">Children and young people</p>
+      <h2 id="children-title" class="h2">Something for every age</h2>
+      <p class="lead">Our children's services for ages 3 to 17 run at the same time as the main service, so the whole family can come together.</p>
     </div>
-    <div class="visit-photo">{visit_img}</div>
+    <div class="group-grid reveal">{cards}
+    </div>
+    <div class="actions">{button("#visit", "Plan your visit")}</div>
   </div>
 </section>"""
 
 
 def section_feature(theme: Theme | None, theme_pic: Picture | None, prefix: str = "") -> str:
-    """Feature: this month's theme, picture and passage side by side. Empty when there is no theme."""
+    """Theme of the month on a dark stage: the church's own graphic, shown whole,
+    beside the title and passage. Empty when there is no theme."""
     if not theme:
         return ""
     f = theme.fields
     title = f.get("title") or "This month's theme"
     alt = f.get("image description") or f"The {month_label(theme.month)} theme graphic for KICC Romford"
-    pic_html = img_tag(theme_pic, f"{prefix}images/", alt, "(min-width: 1440px) 760px, (min-width: 1000px) 58vw, 100vw",
+    pic_html = img_tag(theme_pic, f"{prefix}images/", alt, "(min-width: 1000px) 760px, 100vw",
                        "theme-img") if theme_pic else ""
     quote = ""
     if f.get("passage"):
         ref = f.get("reference", "")
         tr = f.get("translation", "")
         cite = f"{ref} ({tr})" if ref and tr else (ref or tr)
-        quote = (f'<blockquote class="scripture scripture-dark"><p>{lines_br(f["passage"])}</p></blockquote>'
-                 f'<p class="cite-dark">{e(cite)}</p>')
-    enc = f'<p class="theme-enc">{e(f["encouragement"])}</p>' if f.get("encouragement") else ""
-    band_cls = "theme-band" if pic_html else "theme-band no-img"
+        quote = (f'<blockquote class="showcase-quote"><p>{lines_br(f["passage"])}</p></blockquote>'
+                 f'<p class="showcase-ref">{e(cite)}</p>')
+    enc = f'<p class="showcase-enc">{e(f["encouragement"])}</p>' if f.get("encouragement") else ""
     return f"""
-<section class="section" aria-labelledby="theme-title">
-  <div class="band-panel band-navy {band_cls}">
-    {f'<div class="theme-pic">{pic_html}</div>' if pic_html else ''}
-    <div class="theme-text">
-      <p class="eyebrow-dark">This month's theme, {e(month_label(theme.month))}</p>
-      <h2 id="theme-title">{e(title)}</h2>
-      {quote}
-      {enc}
+<section class="section section-tight" id="theme" aria-labelledby="theme-title">
+  <div class="wrap">
+    <div class="showcase{'' if pic_html else ' no-img'} reveal">
+      {f'<div class="showcase-art">{pic_html}</div>' if pic_html else ''}
+      <div class="showcase-text">
+        <p class="eyebrow eyebrow-gold">This month's theme, {e(month_label(theme.month))}</p>
+        <h2 id="theme-title" class="h2">{e(title)}</h2>
+        {quote}
+        {enc}
+      </div>
     </div>
   </div>
 </section>"""
 
 
-def section_verse(verse: dict | None, today: dt.date, theme: Theme | None,
-                  verse_pic: Picture | None, prefix: str = "") -> str:
-    """Verse of the day: a picture beside the verse, on white, the same shape as
-    the visit details. When the church lists daily verses in this month's theme
-    file, the verse comes from that list and the section names the theme."""
-    date_text = today.strftime("%A ") + str(today.day) + today.strftime(" %B")
-    if verse_pic:
-        pic_html = img_tag(verse_pic, f"{prefix}images/",
-                           "An open Bible on a wooden table by a sunny window", "(min-width: 1000px) 560px, 100vw",
-                           "round-img verse-img")
-    else:
-        pic_html = f'<div class="verse-placeholder" aria-hidden="true">{icon("book", 88)}</div>'
-    theme_line = ""
-    if verse and verse.get("from_theme") and theme and theme.fields.get("title"):
-        theme_line = f'<p class="verse-theme">Part of this month\'s theme, {e(theme.fields["title"])}</p>'
-    if verse:
-        cite = f'{verse["reference"]} ({verse["version"]})' if verse["version"] else verse["reference"]
-        body = f"""
-      <p class="eyebrow">Verse of the day, {e(date_text)}</p>
-      {theme_line}
-      <blockquote class="scripture"><p>{e(verse["text"])}</p></blockquote>
-      <p class="cite">{e(cite)}</p>"""
-    else:
-        body = f"""
-      <p class="eyebrow">Verse of the day, {e(date_text)}</p>
-      <h2 class="verse-heading">A verse for every day</h2>
-      <p class="section-lead">Read today's verse, and the whole Bible, free in the Bible App.</p>
-      <div class="actions"><a class="pill pill-navy" href="{CHURCH["bible_app"]}"{NEW_TAB}>Read today's verse {icon("arrow", 18)}{NEW_TAB_NOTE}</a></div>"""
+# Questions guests often ask, built only from facts already on the page.
+QUESTIONS = (
+    ("When is the service?", "Every Sunday, 11am to 1.30pm.", None),
+    ("Where do I go?", "1A Carlisle Road, off Victoria Road, Romford RM1 2QP.", None),
+    ("Is there parking?", "Yes. Free parking and disabled parking on site.", None),
+    ("Is the building accessible?", "Yes. There is step free entry into the auditorium.", None),
+    ("Can I get there by train or bus?", "From Romford station, take the 496 towards Harold Wood station and get off "
+     "at Albert Road, or walk in about 8 to 10 minutes.", None),
+    ("Is there anything for children?", "Yes. Our children's services for ages 3 to 17 run at the same time as the "
+     "main service.", None),
+    ("Is there anything for young adults?", "Yes. KICC Royals is our group for over 18s, organising programmes for "
+     "young adults.", None),
+    ("What if I can't come in person?", "Watch the Sunday service live on our YouTube channel.", "youtube"),
+)
+
+
+def section_info_panel(visit: Picture | None = None, prefix: str = "", youtube: str | None = None) -> str:
+    """Plan your Sunday visit: the facts on a white card, beside questions guests
+    often ask (native details elements, so they open with a keyboard and no script)."""
+    qs = []
+    for q, a, link in QUESTIONS:
+        action = ""
+        if link == "youtube":
+            if youtube:
+                action = f'<div class="qa-action">{button(youtube, "Watch our live service", external=True, small=True, ic="external")}</div>'
+            else:
+                a = "Email us and we will send you the link to join online."
+        qs.append(f"""
+        <details class="qa">
+          <summary><span>{e(q)}</span><span class="qa-mark" aria-hidden="true"></span></summary>
+          <p>{e(a)}</p>{action}
+        </details>""")
     return f"""
-<section class="section" aria-label="Verse of the day">
-  <div class="wrap verse-grid">
-    <div class="verse-pic">{pic_html}</div>
-    <div class="verse-text">{body}
+<section class="section section-tight" id="visit" aria-labelledby="visit-title">
+  <div class="wrap visit-grid">
+    <div class="card visit-card reveal">
+      <h2 id="visit-title" class="h2">Plan your Sunday visit</h2>
+      <dl class="facts">
+        <div><dt>When</dt><dd>Every Sunday, 11am to 1.30pm</dd></div>
+        <div class="fact-wide"><dt>Where</dt><dd>1A Carlisle Road, off Victoria Road, Romford RM1 2QP</dd></div>
+        <div><dt>By car</dt><dd>Free parking and disabled parking on site.</dd></div>
+        <div><dt>Access</dt><dd>Step free entry into the auditorium.</dd></div>
+        <div class="fact-wide"><dt>By train and bus</dt><dd>From Romford station, take the 496 towards Harold Wood station and get off at Albert Road, or walk in about 8 to 10 minutes.</dd></div>
+      </dl>
+      {button(CHURCH["maps"], "Get directions", external=True, ic="pin")}
+    </div>
+    <div class="questions reveal" id="questions">
+      <h2 class="h3">Questions guests often ask</h2>
+      <div class="qa-list">{"".join(qs)}
+      </div>
     </div>
   </div>
 </section>"""
@@ -863,26 +1011,27 @@ def section_pastor_word(pastor: Picture | None, word: dict, message: str = "", p
                         sunday: dt.date | None = None) -> str:
     """Pastor's word corner: the pastor's photo in a circle beside his message.
     Ends with a thank you, then a short line on who leads the church."""
-    pastor_img = img_tag(pastor, f"{prefix}images/", "Pastor Bimbo Odunsi", "(min-width: 1000px) 340px, 70vw",
+    pastor_img = img_tag(pastor, f"{prefix}images/", "Pastor Bimbo Odunsi", "(min-width: 1000px) 360px, 70vw",
                          "pastor-img") if pastor else ""
     title = word.get("title") or "A word from our pastor"
     signed = word.get("signed") or "Pastor Bimbo Odunsi"
     sunday_label = (", Sunday " + str(sunday.day) + sunday.strftime(" %B")) if sunday and message else ""
     if message:
         body = f"""
-      <blockquote class="pastor-quote">{paragraphs(message)}<p>Thank you for worshipping with us.</p></blockquote>
-      <p class="pastor-sign">{e(signed)}</p>
-      <p class="pastor-role">Pastor, KICC Romford</p>"""
+      <blockquote class="pastor-quote">{paragraphs(message)}</blockquote>
+      <p class="pastor-thanks">Thank you for worshipping with us.</p>
+      <div><p class="pastor-sign">{e(signed)}</p>
+      <p class="pastor-role">Pastor, KICC Romford</p></div>"""
     else:
         body = """
-      <p class="section-lead ink">Thank you for worshipping with us.</p>"""
+      <p class="pastor-thanks">Thank you for worshipping with us.</p>"""
     return f"""
-<section class="section" aria-labelledby="pastor-title">
+<section class="section pastor" id="pastor" aria-labelledby="pastor-title">
   <div class="wrap pastor-grid">
-    <div class="pastor-photo">{pastor_img}</div>
-    <div>
+    <div class="pastor-photo reveal">{pastor_img}</div>
+    <div class="pastor-text reveal">
       <p class="eyebrow">Pastor's word corner{sunday_label}</p>
-      <h2 id="pastor-title">{e(title)}</h2>{body}
+      <h2 id="pastor-title" class="h2">{e(title)}</h2>{body}
       <p class="pastor-led">KICC Romford is led by Pastor Bimbo Odunsi and is part of Kingsway International Christian Centre.</p>
     </div>
   </div>
@@ -901,53 +1050,60 @@ def build_home(settings: dict, photos: dict, theme: Theme | None, theme_pic: Pic
 
     out = [head("Welcome to KICC Romford",
                 "Planning a visit to KICC Romford? Sunday service runs 11am to 1.30pm at "
-                "1A Carlisle Road, Romford RM1 2QP, with free parking, step free entry and a children's service.",
+                "1A Carlisle Road, Romford RM1 2QP, with free parking, step free entry and children's services.",
                 "")]
     out.append('<main id="main">')
-    out.append(section_hero(headline, lead, photos.get("church")))
+    out.append(section_hero(headline, lead, photos.get("church"), today=today))
+    out.append(section_fact_strip())
     out.append(section_card_panel(pathways))
-    out.append(section_three_columns(youtube))
+    out.append(section_three_columns(youtube, photos.get("visit"), photos.get("online"), verse, today, theme,
+                                     photos.get("verse")))
+    out.append(section_children())
     out.append(section_feature(theme, theme_pic))
-    out.append(section_verse(verse, today, theme, photos.get("verse")))
-    out.append(section_info_panel(photos.get("visit")))
+    out.append(section_info_panel(photos.get("visit"), youtube=youtube))
     if sunday_word:
         out.append(section_pastor_word(photos.get("pastor"), pastor_word or {}, sunday_word.word,
                                        sunday=sunday_word.sunday))
     else:
         out.append(section_pastor_word(photos.get("pastor"), pastor_word or {},
                                        pastor_message(theme, pastor_word or {})))
-    out.append("</main>")
     out.append(connect_card(form_url))
+    out.append("</main>")
     out.append(footer())
     return "\n".join(out)
 
 
 # ---------------------------------------------------------------- pathway page
 
+def page_band(title: str, intro: str, back: str, ic: str | None = None) -> str:
+    """The dark band that opens every page other than the home page."""
+    chip = f'<span class="card-icon on-dark">{icon(ic, 28)}</span>' if ic else ""
+    intro_html = f'<p class="hero-lead">{e(intro)}</p>' if intro else ""
+    return f"""
+<section class="hero-wrap" aria-labelledby="page-title">
+  <div class="page-band">
+    <div class="wrap page-band-inner">
+      <a class="back" href="{back}">Back to the welcome page</a>
+      {chip}
+      <h1 id="page-title">{e(title)}</h1>
+      {intro_html}
+    </div>
+  </div>
+</section>"""
+
+
 def build_pathway(p: Pathway, pic: Picture | None, form_url: str | None) -> str:
     f = p.fields
     link = safe_url(f.get("button link")) or form_url
     label = f.get("button label") or "Fill in the welcome form"
-    if link:
-        button = f'<a class="pill pill-navy" href="{e(link)}"{NEW_TAB}>{e(label)} {icon("arrow", 18)}{NEW_TAB_NOTE}</a>'
-    else:
-        button = f'<a class="pill pill-navy" href="mailto:{CHURCH["email"]}">{e(label)} {icon("arrow", 18)}</a>'
+    action = button(link, label, external=True, ic="external") if link else button(f"mailto:{CHURCH['email']}", label)
     img_html = ""
     if pic:
         alt = f.get("image description") or f["title"]
         img_html = img_tag(pic, "../../images/", alt, "(min-width: 760px) 720px, 100vw", "round-img wide-img")
     out = [head(f'{f["title"]} | KICC Romford', f["intro"], "../../")]
     out.append(f"""<main id="main">
-<section class="page-hero-wrap" aria-labelledby="page-title">
-  <div class="page-hero">
-    <div class="wrap">
-      <a class="back" href="../../index.html">Back to the welcome page</a>
-      <span class="card-icon on-navy">{icon(f.get("icon", "compass"), 28)}</span>
-      <h1 id="page-title">{e(f["title"])}</h1>
-      <p class="hero-lead">{e(f["intro"])}</p>
-    </div>
-  </div>
-</section>
+{page_band(f["title"], f["intro"], "../../index.html", f.get("icon", "compass"))}
 <section class="section">
   <div class="wrap reading">
     {paragraphs(f["body"])}
@@ -956,15 +1112,15 @@ def build_pathway(p: Pathway, pic: Picture | None, form_url: str | None) -> str:
 </section>
 <section class="section section-tight">
   <div class="wrap reading">
-    <div class="panel next-step">
-      <h2>Your next step</h2>
+    <div class="card next-step">
+      <h2 class="h3">Your next step</h2>
       <p>{e(f.get("next step") or "We would love to hear from you.")}</p>
-      {button}
+      <div>{action}</div>
     </div>
   </div>
 </section>
+{connect_card(form_url)}
 </main>""")
-    out.append(connect_card(form_url))
     out.append(footer())
     return "\n".join(out)
 
@@ -1000,10 +1156,11 @@ def forward_page(form_url: str) -> str:
 
 def build_404() -> str:
     return "\n".join([head("Page not found | KICC Romford", "This page could not be found.", "/"),
-                      """<main id="main"><section class="section"><div class="wrap reading">
-<h1 class="h1-light">Page not found</h1>
-<p>Sorry, we could not find that page.</p>
-<a class="pill pill-navy" href="/">Go to the welcome page</a>
+                      '<main id="main">',
+                      page_band("Page not found", "Sorry, we could not find that page.", "/"),
+                      f"""<section class="section"><div class="wrap reading">
+<p>The page may have moved. Everything for your Sunday visit is on the welcome page.</p>
+<div class="actions">{button("/", "Go to the welcome page")}</div>
 </div></section></main>""", footer()])
 
 

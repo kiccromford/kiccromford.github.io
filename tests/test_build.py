@@ -299,6 +299,49 @@ class Editor(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
 
 
+class EditorialSections(unittest.TestCase):
+    def test_next_service_is_this_or_the_coming_sunday(self):
+        self.assertEqual(build.next_sunday(dt.date(2026, 12, 6)), dt.date(2026, 12, 6))    # Sunday
+        self.assertEqual(build.next_sunday(dt.date(2026, 12, 7)), dt.date(2026, 12, 13))   # Monday
+        self.assertEqual(build.next_sunday(dt.date(2026, 12, 12)), dt.date(2026, 12, 13))  # Saturday
+        hero = build.section_hero("Hi", "Lead", None, today=dt.date(2026, 12, 9))
+        self.assertIn("Sunday 13 December", hero)
+
+    def test_fact_strip_can_be_paused_without_script(self):
+        strip = build.section_fact_strip()
+        self.assertIn('type="checkbox" id="strip-pause"', strip)
+        self.assertIn('for="strip-pause"', strip)
+        self.assertIn('class="strip-group strip-copy" aria-hidden="true"', strip)
+        self.assertNotIn("<script", strip)
+
+    def test_join_cards_and_children(self):
+        cards = build.section_three_columns("https://www.youtube.com/@KICCRomford/live", today=dt.date(2026, 12, 6))
+        self.assertIn("ages 3 to 17", cards)
+        self.assertIn('href="#children"', cards)
+        self.assertIn("card-online no-img", cards)          # no picture uploaded
+        self.assertIn("A verse for every day", cards)       # no verse: Bible App button
+        no_link = build.section_three_columns(None, today=dt.date(2026, 12, 6))
+        self.assertIn("Ask us for the link", no_link)
+        children = build.section_children()
+        for name in ("Preteen classes", "Teenage class", "KICC Royals"):
+            self.assertIn(name, children)
+        self.assertIn('id="children"', children)
+
+    def test_questions_link_to_the_live_service(self):
+        out = build.section_info_panel(youtube="https://www.youtube.com/@KICCRomford/live")
+        self.assertIn('href="https://www.youtube.com/@KICCRomford/live"', out)
+        self.assertIn("<details class=\"qa\">", out)
+        self.assertIn("Email us and we will send you the link", build.section_info_panel())
+
+    def test_every_action_is_a_gold_button(self):
+        with tempfile.TemporaryDirectory() as d:
+            build.main(["--content", str(SAMPLE), "--out", d, "--today", "2026-12-04"])
+            page = (Path(d) / "index.html").read_text()
+            self.assertNotIn("pill-navy", page)
+            self.assertNotIn("btn-navy", page)
+            self.assertGreaterEqual(page.count('class="btn btn-gold'), 8)
+
+
 class ShortLink(unittest.TestCase):
     def test_welcome_page_forwards_to_the_form_without_script(self):
         with tempfile.TemporaryDirectory() as d:
