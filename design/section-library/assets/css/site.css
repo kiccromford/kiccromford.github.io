@@ -110,7 +110,7 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
 .hero-eyebrow { font-size: 16px; font-weight: 600; color: var(--ivory); margin-bottom: 16px; }
 .hero-lead { font-size: var(--fs-lead); line-height: 1.6; color: var(--mist); max-width: 46ch; margin: 0 auto 12px; text-wrap: pretty; }
 .hero-time { font-weight: 600; color: var(--ivory); margin-bottom: 0; }
-.hero a:focus-visible, .connect a:focus-visible, .band-navy a:focus-visible, .page-hero a:focus-visible, .foot a:focus-visible { outline-color: var(--ivory); }
+.hero a:focus-visible, .band-navy a:focus-visible, .page-hero a:focus-visible, .foot a:focus-visible { outline-color: var(--ivory); }
 
 /* ---------- Sections and panels ---------- */
 .section { padding: var(--section) 0; }
@@ -194,16 +194,16 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
 .pastor-led { font-size: 14px; padding-top: 16px; border-top: 1px solid var(--rule); max-width: 56ch; }
 
 /* ---------- Connect card ---------- */
-.connect-wrap { position: relative; z-index: 1; padding: var(--section) 0 0; margin-bottom: -96px; }
-.connect { background: var(--navy-raised); color: var(--ivory); border-radius: var(--radius); padding: 36px 24px; max-width: 720px; box-shadow: var(--shadow-card); }
-.connect h2 { color: var(--ivory); margin-bottom: 16px; }
-.connect p { color: var(--mist); }
-.connect .connect-lead { color: var(--ivory); font-size: var(--fs-lead); }
+.connect-wrap { padding: var(--section) 0; }
+/* White, like the visit section: navy heading, gold button. A hairline and soft shadow mark it as a card. */
+.connect { background: var(--white); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--radius); padding: 36px 24px; max-width: 720px; box-shadow: var(--shadow-card); }
+.connect h2 { margin-bottom: 16px; }
+.connect p { color: var(--slate); }
+.connect .connect-lead { color: var(--ink); font-size: var(--fs-lead); }
 .connect .actions { margin: 24px 0 20px; }
-.connect a:not(.pill) { color: var(--ivory); }
 
 /* ---------- Footer ---------- */
-.foot { margin: 0 var(--frame); background: var(--navy); color: var(--mist); padding: 136px 0 32px; border-radius: var(--radius) var(--radius) 0 0; font-size: 15px; line-height: 1.55; }
+.foot { margin: 0 var(--frame); background: var(--navy); color: var(--mist); padding: 48px 0 32px; border-radius: var(--radius) var(--radius) 0 0; font-size: 15px; line-height: 1.55; }
 .foot-inner { display: grid; gap: 24px; }
 .foot p { margin: 0 0 6px; }
 .foot-name { font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--ivory); }

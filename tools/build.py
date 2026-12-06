@@ -623,7 +623,7 @@ def connect_card(form_url: str | None) -> str:
 <section class="connect-wrap" id="tell-us" aria-labelledby="connect-title">
   <div class="wrap">
     <div class="connect">
-      <p class="eyebrow-dark">New here?</p>
+      <p class="eyebrow">New here?</p>
       <h2 id="connect-title">Tell us you visited</h2>
       <p class="connect-lead">It takes about two minutes, and one form covers your whole family or group. We ask for your name, a mobile number and how you would like us to get in touch. Everything else is optional.</p>
       <p>Someone from our welcome team will be in touch within 48 hours. Only the KICC Romford welcome and pastoral team see your answers.</p>
